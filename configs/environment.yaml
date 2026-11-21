@@ -1,0 +1,13 @@
+environment:
+  id: ALE/Assault-v5
+  frame_skip: 4
+  repeat_action_probability: 0.25
+  full_action_space: false
+  max_episode_steps: 27000
+
+training:
+  gamma: 0.99
+  clip_rewards: true
+
+evaluation:
+  clip_rewards: false

@@ -1,0 +1,22 @@
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Model checkpoints
+checkpoints/**
+
+# Experiment logs
+*.log
+
+# Temporary files
+*.tmp
+
+# Large gameplay datasets
+*.npz
+*.npy
+
+# System files
+.DS_Store
