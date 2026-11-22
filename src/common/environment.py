@@ -32,7 +32,8 @@ def make_environment():
 
     return env
 
-def make_pixel_environment():
+
+def make_pixel_environment(stack_size=4):
     # Create Atari Assault with our shared game settings.
     env = make_environment()
 
@@ -40,18 +41,19 @@ def make_pixel_environment():
     env = gym.wrappers.AtariPreprocessing(
         env,
         noop_max=0,
-        frame_skip=1,   # don't want to skip again
+        frame_skip=1,  # Avoid skipping frames twice.
         screen_size=84,
         terminal_on_life_loss=False,
         grayscale_obs=True,
         scale_obs=False,
     )
 
-    # Combine the four most recent observations. (note the frame_skip: 4)
-    # Output: (4 * 84 * 84)
+    # Stack the requested number of recent screenshots.
+    # Original PPO: (4, 84, 84)
+    # Frame-stacking ablation: (1, 84, 84)
     env = gym.wrappers.FrameStackObservation(
         env,
-        stack_size=4,
+        stack_size=stack_size,
     )
 
     return env

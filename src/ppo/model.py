@@ -4,12 +4,12 @@ from torch.distributions import Categorical
 
 
 class ActorCritic(nn.Module):
-    def __init__(self, num_actions=7):
+    def __init__(self, num_actions=7, input_channels=4):
         super().__init__()
 
-        # Extract visual features from four stacked Atari frames.
+        # Extract visual features from the input Atari frames.
         self.cnn = nn.Sequential(
-            nn.Conv2d(4, 32, kernel_size=8, stride=4),
+            nn.Conv2d(input_channels, 32, kernel_size=8, stride=4),
             nn.ReLU(),
             nn.Conv2d(32, 64, kernel_size=4, stride=2),
             nn.ReLU(),

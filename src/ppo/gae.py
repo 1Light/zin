@@ -1,8 +1,16 @@
 import torch
 
 
-def compute_gae(rollout, gamma=0.99, gae_lambda=0.95):
-    rewards = rollout["clipped_rewards"]
+def compute_gae(
+    rollout,
+    gamma=0.99,
+    gae_lambda=0.95,
+    clip_rewards=True,
+):
+    # Select which rewards PPO uses for learning.
+    reward_key = "clipped_rewards" if clip_rewards else "original_rewards"
+    rewards = rollout[reward_key]
+
     values = rollout["values"]
     next_values = rollout["next_values"]
     terminated = rollout["terminated"]
@@ -14,7 +22,7 @@ def compute_gae(rollout, gamma=0.99, gae_lambda=0.95):
     # Calculate advantages backward through the rollout.
     for t in reversed(range(len(rewards))):
         # No future reward remains after natural termination.
-        bootstrap = 0.0 if terminated[t] else 1.0   # use bootstrap unless game terminates
+        bootstrap = 0.0 if terminated[t] else 1.0
 
         # Do not mix advantages from different episodes.
         continue_episode = 0.0 if (

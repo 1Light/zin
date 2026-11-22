@@ -23,6 +23,8 @@ def train_ppo(
     validation_interval=250_000,
     logger=None,
     stage="tuning",
+    stack_size=4,
+    clip_rewards=True,
 ):
     # Log to a file when a logger is provided; otherwise print normally.
     def report(message):
@@ -31,18 +33,40 @@ def train_ppo(
         else:
             print(message)
 
+    # Verify that the requested settings match the experiment.
+    if stage == "ablation_no_frame_stacking":
+        if stack_size != 1 or not clip_rewards:
+            raise ValueError(
+                "Frame-stacking ablation requires "
+                "stack_size=1 and clip_rewards=True."
+            )
+    elif stage == "ablation_no_reward_clipping":
+        if stack_size != 4 or clip_rewards:
+            raise ValueError(
+                "Reward-clipping ablation requires "
+                "stack_size=4 and clip_rewards=False."
+            )
+    elif stage in ("tuning", "final"):
+        if stack_size != 4 or not clip_rewards:
+            raise ValueError(
+                "Original PPO requires stack_size=4 "
+                "and clip_rewards=True."
+            )
+    else:
+        raise ValueError(f"Unknown PPO training stage: {stage}")
+
     # Set the random seed.
     torch.manual_seed(seed)
 
     # Create the environment and model.
-    env = make_pixel_environment()
+    env = make_pixel_environment(stack_size=stack_size)
     observation, _ = env.reset(seed=seed)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = ActorCritic().to(device)
+    model = ActorCritic(input_channels=stack_size).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
-    # Keep tuning checkpoints separate from final training checkpoints.
+    # Keep each experiment's checkpoints separate.
     if stage == "tuning":
         config_name = (
             f"lr_{learning_rate}_"
@@ -50,16 +74,24 @@ def train_ppo(
             f"entropy_{entropy_coef}"
         )
         checkpoint_dir = Path("checkpoints/ppo/tuning") / config_name
+
     elif stage == "final":
         checkpoint_dir = Path("checkpoints/ppo/final")
+
+    elif stage == "ablation_no_frame_stacking":
+        checkpoint_dir = Path(
+            "checkpoints/ppo/ablations/no_frame_stacking"
+        )
+
     else:
-        raise ValueError(f"Unknown PPO training stage: {stage}")
+        checkpoint_dir = Path(
+            "checkpoints/ppo/ablations/no_reward_clipping"
+        )
 
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     best_score = float("-inf")
     validation_results = {}
-
     steps_completed = 0
 
     # Resume training if a recovery checkpoint exists.
@@ -116,7 +148,10 @@ def train_ppo(
         observation = rollout["final_rollout_observation"]
 
         # Calculate advantages and estimated returns.
-        advantages, returns = compute_gae(rollout)
+        advantages, returns = compute_gae(
+            rollout,
+            clip_rewards=clip_rewards,
+        )
 
         # Train the actor and critic.
         loss = update_ppo(
@@ -139,6 +174,7 @@ def train_ppo(
                 model,
                 seeds=range(1000, 1010),
                 device=device,
+                stack_size=stack_size,
             )
 
             report(

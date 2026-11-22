@@ -3,8 +3,13 @@ import torch
 from src.common.environment import make_pixel_environment
 
 
-def evaluate_ppo(model, seeds=range(1000, 1010), device="cpu"):
-    env = make_pixel_environment()
+def evaluate_ppo(
+    model,
+    seeds=range(1000, 1010),
+    device="cpu",
+    stack_size=4,
+):
+    env = make_pixel_environment(stack_size=stack_size)
     scores = []
 
     model.eval()
