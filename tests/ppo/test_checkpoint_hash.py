@@ -1,37 +1,40 @@
-# testing script can detect when a checkpoint has changed,
+# Testing script can detect when a checkpoint has changed,
 # so it won't reuse results from a different model.
 
 import hashlib
+import tempfile
 from pathlib import Path
 
 
 def main():
-    # Use our existing small PPO checkpoint.
-    checkpoint_path = Path(
-        "checkpoints/ppo/"
-        "lr_0.0001_clip_0.2_entropy_0.01/"
-        "best_seed_999.pt"
-    )
+    # Create a temporary checkpoint for this test.
+    with tempfile.TemporaryDirectory() as directory:
+        checkpoint_path = Path(directory) / "best_seed_999.pt"
+        checkpoint_path.write_bytes(b"original checkpoint")
 
-    assert checkpoint_path.exists()
+        # Calculate the checkpoint's fingerprint.
+        checkpoint_hash = hashlib.sha256(
+            checkpoint_path.read_bytes()
+        ).hexdigest()
 
-    # Calculate the checkpoint's fingerprint.
-    checkpoint_hash = hashlib.sha256(
-        checkpoint_path.read_bytes()
-    ).hexdigest()
+        # Simulate saved testing progress.
+        progress = {
+            "checkpoint_hash": checkpoint_hash,
+            "episodes": {"9000": 609.0},
+        }
 
-    # Simulate saved testing progress.
-    progress = {
-        "checkpoint_hash": checkpoint_hash,
-        "episodes": {"9000": 609.0},
-    }
+        # Same checkpoint: previous results can be reused.
+        assert progress["checkpoint_hash"] == checkpoint_hash
 
-    # Same checkpoint: previous results can be reused.
-    assert progress["checkpoint_hash"] == checkpoint_hash
+        # Change the checkpoint file.
+        checkpoint_path.write_bytes(b"different checkpoint")
 
-    # Different checkpoint: previous results must not be reused.
-    changed_hash = hashlib.sha256(b"different checkpoint").hexdigest()
-    assert progress["checkpoint_hash"] != changed_hash
+        changed_hash = hashlib.sha256(
+            checkpoint_path.read_bytes()
+        ).hexdigest()
+
+        # Different checkpoint: previous results must not be reused.
+        assert progress["checkpoint_hash"] != changed_hash
 
     print("Same checkpoint: PASSED")
     print("Changed checkpoint detected: PASSED")

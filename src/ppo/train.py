@@ -22,6 +22,7 @@ def train_ppo(
     entropy_coef=0.01,
     validation_interval=250_000,
     logger=None,
+    stage="tuning",
 ):
     # Log to a file when a logger is provided; otherwise print normally.
     def report(message):
@@ -41,14 +42,19 @@ def train_ppo(
     model = ActorCritic().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
-    # Give each hyperparameter configuration its own checkpoint folder.
-    config_name = (
-        f"lr_{learning_rate}_"
-        f"clip_{clip_range}_"
-        f"entropy_{entropy_coef}"
-    )
+    # Keep tuning checkpoints separate from final training checkpoints.
+    if stage == "tuning":
+        config_name = (
+            f"lr_{learning_rate}_"
+            f"clip_{clip_range}_"
+            f"entropy_{entropy_coef}"
+        )
+        checkpoint_dir = Path("checkpoints/ppo/tuning") / config_name
+    elif stage == "final":
+        checkpoint_dir = Path("checkpoints/ppo/final")
+    else:
+        raise ValueError(f"Unknown PPO training stage: {stage}")
 
-    checkpoint_dir = Path("checkpoints/ppo") / config_name
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     best_score = float("-inf")

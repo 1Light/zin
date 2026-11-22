@@ -72,6 +72,7 @@ def main():
             entropy_coef=best_config["entropy_coef"],
             validation_interval=100_000,
             logger=logger,
+            stage="final",
         )
 
         # Save the validation history for this seed.

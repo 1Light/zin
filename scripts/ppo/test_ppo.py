@@ -42,17 +42,8 @@ def main():
                 f"Seed {seed} has not completed 2 million training steps."
             )
 
-    # Load the winning hyperparameters.
-    with open(config_file) as file:
-        config = json.load(file)
-
-    config_name = (
-        f"lr_{config['learning_rate']}_"
-        f"clip_{config['clip_range']}_"
-        f"entropy_{config['entropy_coef']}"
-    )
-
-    checkpoint_dir = Path("checkpoints/ppo") / config_name
+    # Final training checkpoints are stored separately from tuning.
+    checkpoint_dir = Path("checkpoints/ppo/final")
     results_dir = Path("results/ppo/testing")
     results_dir.mkdir(parents=True, exist_ok=True)
 

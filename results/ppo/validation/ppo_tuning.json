@@ -1,0 +1,162 @@
+[
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.1,
+    "entropy_coef": 0.01,
+    "seed": 42,
+    "validation_results": {
+      "250000": 567.0,
+      "500000": 564.9
+    }
+  },
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.1,
+    "entropy_coef": 0.01,
+    "seed": 43,
+    "validation_results": {
+      "250000": 567.0,
+      "500000": 447.3
+    }
+  },
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.1,
+    "entropy_coef": 0.02,
+    "seed": 42,
+    "validation_results": {
+      "250000": 470.4,
+      "500000": 285.6
+    }
+  },
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.1,
+    "entropy_coef": 0.02,
+    "seed": 43,
+    "validation_results": {
+      "250000": 567.0,
+      "500000": 392.7
+    }
+  },
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.2,
+    "entropy_coef": 0.01,
+    "seed": 42,
+    "validation_results": {
+      "250000": 567.0,
+      "500000": 489.3
+    }
+  },
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.2,
+    "entropy_coef": 0.01,
+    "seed": 43,
+    "validation_results": {
+      "250000": 567.0,
+      "500000": 567.0
+    }
+  },
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.2,
+    "entropy_coef": 0.02,
+    "seed": 42,
+    "validation_results": {
+      "250000": 567.0,
+      "500000": 449.4
+    }
+  },
+  {
+    "learning_rate": 0.0001,
+    "clip_range": 0.2,
+    "entropy_coef": 0.02,
+    "seed": 43,
+    "validation_results": {
+      "250000": 567.0,
+      "500000": 331.8
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.1,
+    "entropy_coef": 0.01,
+    "seed": 42,
+    "validation_results": {
+      "250000": 436.8,
+      "500000": 491.4
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.1,
+    "entropy_coef": 0.01,
+    "seed": 43,
+    "validation_results": {
+      "250000": 457.8,
+      "500000": 506.1
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.1,
+    "entropy_coef": 0.02,
+    "seed": 42,
+    "validation_results": {
+      "250000": 464.1,
+      "500000": 693.0
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.1,
+    "entropy_coef": 0.02,
+    "seed": 43,
+    "validation_results": {
+      "250000": 380.1,
+      "500000": 485.1
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.2,
+    "entropy_coef": 0.01,
+    "seed": 42,
+    "validation_results": {
+      "250000": 352.8,
+      "500000": 688.8
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.2,
+    "entropy_coef": 0.01,
+    "seed": 43,
+    "validation_results": {
+      "250000": 388.5,
+      "500000": 626.8
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.2,
+    "entropy_coef": 0.02,
+    "seed": 42,
+    "validation_results": {
+      "250000": 462.0,
+      "500000": 679.3
+    }
+  },
+  {
+    "learning_rate": 0.00025,
+    "clip_range": 0.2,
+    "entropy_coef": 0.02,
+    "seed": 43,
+    "validation_results": {
+      "250000": 464.1,
+      "500000": 768.6
+    }
+  }
+]
