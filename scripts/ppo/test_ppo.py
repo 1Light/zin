@@ -9,8 +9,16 @@ from src.ppo.model import ActorCritic
 from src.ppo.evaluate import evaluate_ppo
 
 
+def save_progress(progress, progress_file):
+    temporary_file = progress_file.with_suffix(".tmp")
+
+    with open(temporary_file, "w") as file:
+        json.dump(progress, file, indent=2)
+
+    temporary_file.replace(progress_file)
+
+
 def main():
-    # Create a timestamped log for this execution.
     logger = setup_logging(
         algorithm="ppo",
         experiment="testing",
@@ -42,7 +50,6 @@ def main():
                 f"Seed {seed} has not completed 2 million training steps."
             )
 
-    # Final training checkpoints are stored separately from tuning.
     checkpoint_dir = Path("checkpoints/ppo/final")
     results_dir = Path("results/ppo/testing")
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -50,7 +57,6 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     all_results = {}
 
-    # Load previously completed test episodes.
     progress_file = results_dir / "ppo_test_progress.json"
 
     if progress_file.exists():
@@ -60,7 +66,6 @@ def main():
         progress = {}
 
     for seed in [100, 101, 102, 103, 104]:
-        # Load the best validation checkpoint for this training seed.
         checkpoint_path = checkpoint_dir / f"best_seed_{seed}.pt"
 
         if not checkpoint_path.exists():
@@ -74,7 +79,6 @@ def main():
             weights_only=True,
         )
 
-        # Identify the exact checkpoint file.
         checkpoint_hash = hashlib.sha256(
             checkpoint_path.read_bytes()
         ).hexdigest()
@@ -82,7 +86,6 @@ def main():
         model = ActorCritic().to(device)
         model.load_state_dict(checkpoint["model_state_dict"])
 
-        # Track completed episodes for this model.
         seed_key = str(seed)
         checkpoint_step = checkpoint["steps_completed"]
 
@@ -91,9 +94,9 @@ def main():
                 "checkpoint_step": checkpoint_step,
                 "checkpoint_hash": checkpoint_hash,
                 "episodes": {},
+                "episode_details": {},
             }
 
-        # Prevent reusing results from a different checkpoint.
         if (
             progress[seed_key]["checkpoint_step"] != checkpoint_step
             or progress[seed_key].get("checkpoint_hash") != checkpoint_hash
@@ -103,11 +106,18 @@ def main():
                 "Existing test results cannot be reused."
             )
 
-        # Evaluate 30 held-out environment seeds.
+        # Existing test runs may have scores but no detailed data.
+        progress[seed_key].setdefault("episode_details", {})
+
         for test_seed in range(9000, 9030):
             test_key = str(test_seed)
 
-            if test_key in progress[seed_key]["episodes"]:
+            has_score = test_key in progress[seed_key]["episodes"]
+            has_details = (
+                test_key in progress[seed_key]["episode_details"]
+            )
+
+            if has_score and has_details:
                 logger.info(
                     "Skipping completed episode: %s/%s",
                     seed,
@@ -115,34 +125,52 @@ def main():
                 )
                 continue
 
-            _, scores = evaluate_ppo(
+            _, scores, details = evaluate_ppo(
                 model,
                 seeds=[test_seed],
                 device=device,
+                collect_details=True,
             )
 
-            progress[seed_key]["episodes"][test_key] = scores[0]
+            new_score = scores[0]
 
-            # Log the completed episode.
+            # Check consistency with scores from the original test run.
+            if has_score:
+                previous_score = progress[seed_key]["episodes"][test_key]
+
+                if abs(previous_score - new_score) > 1e-5:
+                    raise RuntimeError(
+                        f"Score mismatch for training seed {seed}, "
+                        f"environment seed {test_seed}: "
+                        f"original={previous_score}, replay={new_score}"
+                    )
+            else:
+                progress[seed_key]["episodes"][test_key] = new_score
+
+            progress[seed_key]["episode_details"][test_key] = details[0]
+
             logger.info(
                 "Test episode completed | Training seed: %s | "
-                "Environment seed: %s | Score: %.2f",
+                "Environment seed: %s | Score: %.2f | "
+                "Length: %s | Terminated: %s | Truncated: %s",
                 seed,
                 test_seed,
-                scores[0],
+                new_score,
+                details[0]["episode_length"],
+                details[0]["terminated"],
+                details[0]["truncated"],
             )
 
             # Save after every completed episode.
-            temporary_file = progress_file.with_suffix(".tmp")
+            save_progress(progress, progress_file)
 
-            with open(temporary_file, "w") as file:
-                json.dump(progress, file, indent=2)
-
-            temporary_file.replace(progress_file)
-
-        # Collect all 30 scores in the correct seed order.
         scores = [
             progress[seed_key]["episodes"][str(test_seed)]
+            for test_seed in range(9000, 9030)
+        ]
+
+        episode_details = [
+            progress[seed_key]["episode_details"][str(test_seed)]
             for test_seed in range(9000, 9030)
         ]
 
@@ -151,6 +179,7 @@ def main():
         all_results[seed_key] = {
             "mean_score": mean_score,
             "scores": scores,
+            "episode_details": episode_details,
             "checkpoint_step": checkpoint_step,
             "checkpoint_hash": checkpoint_hash,
         }
@@ -163,11 +192,10 @@ def main():
 
         del model
 
-    # Save results from all five models.
     with open(results_dir / "ppo_test_results.json", "w") as file:
         json.dump(all_results, file, indent=2)
 
-    logger.info("PPO testing completed!")
+    logger.info("PPO testing and error-data collection completed!")
 
 
 if __name__ == "__main__":
