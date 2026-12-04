@@ -1,6 +1,7 @@
 import argparse
 import itertools
 import json
+import os
 import sys
 from pathlib import Path
 import numpy as np
@@ -39,6 +40,12 @@ def train_or_skip(run_dir, budget, **kwargs):
         stale.unlink()
     training(device=device, run_dir=run_dir, max_train_budget=budget, **kwargs)
 
+def write_json_atomic(path, obj):
+    """Write via a temp file + rename: other processes reading it never see a half-written file."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(obj, indent=2))
+    tmp.replace(path)
+
 def check_resume_settings():
     """Refuse to resume an experiment that was started with different settings."""
     if exp_file.exists():
@@ -71,6 +78,15 @@ parser.add_argument("--name", required=True, help="experiment name, e.g. dqn_bs_
 parser.add_argument("--resume", action="store_true",
                     help="continue runs/<name> after a job was killed (e.g. by the time limit): "
                          "finished tuning runs and final seeds are kept, unfinished ones are rerun")
+parser.add_argument("--only", choices=["tuning", "select", "final", "report"],
+                    help="do one piece of the experiment and exit, so many processes (one per GPU) can share it: "
+                         "'tuning' / 'final' train the single run given by --index; 'select' picks the "
+                         "hyperparameters once every tuning run is finished; 'report' runs the test games and "
+                         "writes results.json once every final run is finished. Implies --resume. "
+                         "Without --only the whole pipeline runs in this process")
+parser.add_argument("--index", type=int,
+                    help="with --only tuning: tuning run 0-7 (config x seed, in grid order); "
+                         "with --only final: training seed index 0-4")
 parser.add_argument("--gpu", type=int, default=0,
                     help="which of the job's allocated GPUs to use (0, 1, ...); does not affect results")
 # experiment settings (model + ablations), not hyperparameters: fixed for the whole experiment
@@ -94,6 +110,10 @@ parser.add_argument("--final-budget", type=int, default=1_000_000, help="steps p
 args = parser.parse_args()
 if args.frame_stack < 1:
     parser.error("--frame-stack must be >= 1")
+if args.only in ("tuning", "final") and args.index is None:
+    parser.error(f"--only {args.only} needs --index")
+if args.only:
+    args.resume = True  # several processes work on the same experiment directory
 if torch.cuda.is_available():
     if not 0 <= args.gpu < torch.cuda.device_count():
         parser.error(f"--gpu {args.gpu}: this job has {torch.cuda.device_count()} GPU(s)")
@@ -113,6 +133,12 @@ search_space = {
     "learning_rate": [1e-4, 2.5e-4],
 }
 configs = [dict(zip(search_space, values)) for values in itertools.product(*search_space.values())]
+tuning_runs = list(itertools.product(configs, range(*tuning_seeds)))  # --only tuning --index i -> tuning_runs[i]
+final_seeds = list(range(*training_seeds))                           # --only final --index i -> final_seeds[i]
+if args.only == "tuning" and not 0 <= args.index < len(tuning_runs):
+    parser.error(f"--only tuning: --index must be 0-{len(tuning_runs) - 1}")
+if args.only == "final" and not 0 <= args.index < len(final_seeds):
+    parser.error(f"--only final: --index must be 0-{len(final_seeds) - 1}")
 
 # everything that defines the experiment; a resumed experiment must match it exactly
 experiment = dict(**ablation, search_space=search_space, tuning_budget=tuning_budget,
@@ -130,25 +156,49 @@ if exp_dir.exists():
     check_resume_settings()
     print(f"resuming {exp_dir}", flush=True)
 exp_dir.mkdir(parents=True, exist_ok=True)
-with open(exp_file, "w") as f:
-    json.dump(experiment, f, indent=2)
+write_json_atomic(exp_file, experiment)
 
-# loop over all hyperparameter
-for config, seed in itertools.product(configs, range(*tuning_seeds)):
-    train_or_skip(
-        exp_dir / "tuning" / config_name(config) / f"seed{seed}",
-        tuning_budget,
-        seed=seed,
-        checkpoint_every=tuning_budget,  # save only the final model; tuning scores the end of each run
-        **ablation,
-        **config
-    )
+tuning_file = exp_dir / "tuning_scores.json"
+tuning_dir = lambda config, seed: exp_dir / "tuning" / config_name(config) / f"seed{seed}"
+final_dir = lambda seed: exp_dir / "final" / f"seed{seed}"
+
+def run_tuning(config, seed):
+    train_or_skip(tuning_dir(config, seed), tuning_budget, seed=seed,
+                  checkpoint_every=tuning_budget,  # save only the final model; tuning scores the end of each run
+                  **ablation, **config)
+
+def run_final(seed, best_config):
+    train_or_skip(final_dir(seed), final_budget, seed=seed, **ablation, **best_config)
+
+def unfinished(dirs_budget):
+    return [str(d) for d, budget in dirs_budget if not (d / f"qnet_step{budget}.pt").exists()]
+
+# --only: one piece of the experiment, then exit
+if args.only == "tuning":
+    run_tuning(*tuning_runs[args.index])
+    sys.exit(0)
+if args.only == "final":
+    if not tuning_file.exists():
+        raise SystemExit(f"{tuning_file} not found: run --only select after all tuning runs finish")
+    run_final(final_seeds[args.index], json.loads(tuning_file.read_text())["best_config"])
+    sys.exit(0)
+if args.only == "select":
+    missing = unfinished([(tuning_dir(c, s), tuning_budget) for c, s in tuning_runs])
+    if missing:
+        raise SystemExit(f"cannot select hyperparameters, unfinished tuning runs: {missing}")
+if args.only == "report":
+    missing = unfinished([(final_dir(s), final_budget) for s in final_seeds])
+    if missing or not tuning_file.exists():
+        raise SystemExit(f"cannot report, unfinished final runs: {missing} (tuning_scores.json exists: {tuning_file.exists()})")
+
+# loop over all hyperparameter (finished runs are skipped)
+for config, seed in tuning_runs:
+    run_tuning(config, seed)
 
 # validation and hyperparameter selection
 # score of a config = mean validation score of its agents (one per tuning seed).
 # The selection is saved: validation episodes use unseeded exploration noise, so scoring again
 # after a restart could pick a different config than the one the final runs already use.
-tuning_file = exp_dir / "tuning_scores.json"
 if tuning_file.exists():
     saved = json.loads(tuning_file.read_text())
     tuning_scores, best_config = saved["tuning_scores"], saved["best_config"]
@@ -175,25 +225,20 @@ else:
             print(f"resume: re-scored validation prefers {best_config}, but the final runs were started "
                   f"with {chosen[0]}; keeping {chosen[0]}")
         best_config = chosen[0]
-    with open(tuning_file, "w") as f:
-        json.dump(dict(tuning_scores=tuning_scores, best_config=best_config), f, indent=2)
+    write_json_atomic(tuning_file, dict(tuning_scores=tuning_scores, best_config=best_config))
 print(f"best config: {best_config}")
+if args.only == "select":
+    sys.exit(0)
 
 # fix hyperparameter
-# start formal training
-for seed in range(*training_seeds):
-    train_or_skip(
-        exp_dir / "final" / f"seed{seed}",
-        final_budget,
-        seed=seed,
-        **ablation,
-        **best_config
-    )
+# start formal training (finished runs are skipped)
+for seed in final_seeds:
+    run_final(seed, best_config)
 
 # loop over trained five agents: each plays every test seed once, using its last checkpoint
 test_scores = [
-    score(load_qnet(exp_dir / "final" / f"seed{seed}" / f"qnet_step{final_budget}.pt", device), test_seeds)
-    for seed in range(*training_seeds)
+    score(load_qnet(final_dir(seed) / f"qnet_step{final_budget}.pt", device), test_seeds)
+    for seed in final_seeds
 ]
 print(f"test scores per agent: {test_scores}")
 print(f"test mean: {np.mean(test_scores):.1f}")

@@ -1,0 +1,20 @@
+dueling_dqn final 0 --dueling
+dueling_dqn_life_loss final 0 --dueling --terminal-on-life-loss
+dueling_dqn_frame_stack1 final 0 --dueling --frame-stack 1
+dueling_dqn_ram final 0 --dueling --obs-type ram
+dueling_dqn final 1 --dueling
+dueling_dqn_life_loss final 1 --dueling --terminal-on-life-loss
+dueling_dqn_frame_stack1 final 1 --dueling --frame-stack 1
+dueling_dqn_ram final 1 --dueling --obs-type ram
+dueling_dqn final 2 --dueling
+dueling_dqn_life_loss final 2 --dueling --terminal-on-life-loss
+dueling_dqn_frame_stack1 final 2 --dueling --frame-stack 1
+dueling_dqn_ram final 2 --dueling --obs-type ram
+dueling_dqn final 3 --dueling
+dueling_dqn_life_loss final 3 --dueling --terminal-on-life-loss
+dueling_dqn_frame_stack1 final 3 --dueling --frame-stack 1
+dueling_dqn_ram final 3 --dueling --obs-type ram
+dueling_dqn final 4 --dueling
+dueling_dqn_life_loss final 4 --dueling --terminal-on-life-loss
+dueling_dqn_frame_stack1 final 4 --dueling --frame-stack 1
+dueling_dqn_ram final 4 --dueling --obs-type ram

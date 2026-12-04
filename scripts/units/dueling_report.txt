@@ -1,0 +1,4 @@
+dueling_dqn report - --dueling
+dueling_dqn_life_loss report - --dueling --terminal-on-life-loss
+dueling_dqn_frame_stack1 report - --dueling --frame-stack 1
+dueling_dqn_ram report - --dueling --obs-type ram
