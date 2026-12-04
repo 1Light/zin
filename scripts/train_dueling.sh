@@ -4,6 +4,7 @@
 # at the full budget and writes runs/<name>/results.json.
 # DQN counterparts: runs/dqn_bs_lr_grid, runs/dqn_life_loss, runs/dqn_frame_stack1, runs/dqn_ram.
 # Submit from the repo root: sbatch scripts/train_dueling.sh
+# After a job hits the time limit, continue it: sbatch scripts/train_dueling.sh --resume
 #SBATCH --job-name=dueling-dqn
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --partition=cscc-gpu-p
@@ -21,11 +22,11 @@ cd /nfs-stor/$USER/projects/rl/assault_dqn
 mkdir -p logs
 
 # dueling DQN, same settings as runs/dqn_bs_lr_grid
-python -m dqn.orchestrate --name dueling_dqn --dueling                                 > logs/dueling_dqn-$SLURM_JOB_ID.log 2>&1 &
+python -m dqn.orchestrate --name dueling_dqn --dueling "$@" > logs/dueling_dqn-$SLURM_JOB_ID.log 2>&1 &
 # dueling DQN, life loss terminal (as runs/dqn_life_loss)
-python -m dqn.orchestrate --name dueling_dqn_life_loss --dueling --terminal-on-life-loss > logs/dueling_dqn_life_loss-$SLURM_JOB_ID.log 2>&1 &
+python -m dqn.orchestrate --name dueling_dqn_life_loss --dueling --terminal-on-life-loss "$@" > logs/dueling_dqn_life_loss-$SLURM_JOB_ID.log 2>&1 &
 # dueling DQN, frame stack 4 -> 1 (as runs/dqn_frame_stack1)
-python -m dqn.orchestrate --name dueling_dqn_frame_stack1 --dueling --frame-stack 1    > logs/dueling_dqn_frame_stack1-$SLURM_JOB_ID.log 2>&1 &
+python -m dqn.orchestrate --name dueling_dqn_frame_stack1 --dueling --frame-stack 1 "$@" > logs/dueling_dqn_frame_stack1-$SLURM_JOB_ID.log 2>&1 &
 # dueling DQN, pixels -> RAM (as runs/dqn_ram)
-python -m dqn.orchestrate --name dueling_dqn_ram --dueling --obs-type ram              > logs/dueling_dqn_ram-$SLURM_JOB_ID.log 2>&1 &
+python -m dqn.orchestrate --name dueling_dqn_ram --dueling --obs-type ram "$@" > logs/dueling_dqn_ram-$SLURM_JOB_ID.log 2>&1 &
 wait   # keep the job alive until all runs finish

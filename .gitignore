@@ -17,3 +17,5 @@ __pycache__/
 !/runs/**/train_log.csv
 !/runs/**/config.json
 !/runs/*/results.json
+!/runs/*/experiment.json
+!/runs/*/tuning_scores.json
