@@ -20,3 +20,5 @@ checkpoints/**
 
 # System files
 .DS_Store
+# Run logs
+logs/
