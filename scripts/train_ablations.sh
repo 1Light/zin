@@ -5,12 +5,12 @@
 # Submit from the repo root: sbatch scripts/train_ablations.sh
 #SBATCH --job-name=dqn-ablations
 #SBATCH --output=logs/%x-%j.out
-#SBATCH --partition=long
-#SBATCH --qos=gpu-12
+#SBATCH --partition=cscc-gpu-p
+#SBATCH --qos=cscc-gpu-qos
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
-#SBATCH --time=72:00:00
+#SBATCH --time=24:00:00
 
 # replay buffers live on the GPU (~5.6 GB for 4x84x84 pixels, ~2.8 GB for 2 frames, ~1.4 GB for 1,
 # <0.2 GB for RAM), so host memory only holds the env loops

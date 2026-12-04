@@ -10,7 +10,7 @@ from dqn.model import make_qnet
 
 def load_qnet(checkpoint_path, device):
     """Rebuild the network for this experiment's input and fill it with saved weights."""
-    qnet = make_qnet(frame_stack=args.frame_stack, obs_type=args.obs_type).to(device)
+    qnet = make_qnet(frame_stack=args.frame_stack, obs_type=args.obs_type, dueling=args.dueling).to(device)
     qnet.load_state_dict(torch.load(checkpoint_path, map_location=device))
     qnet.eval()
     return qnet
@@ -36,7 +36,10 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # experiment name -> runs/<name>/{tuning,final,results.json}
 parser = argparse.ArgumentParser()
 parser.add_argument("--name", required=True, help="experiment name, e.g. dqn_bs_lr_grid")
-# ablation settings, not hyperparameters: fixed for the whole experiment (tuning + final runs)
+# experiment settings (model + ablations), not hyperparameters: fixed for the whole experiment
+# (tuning + final runs)
+parser.add_argument("--dueling", action="store_true",
+                    help="dueling Q-network: value and advantage streams, Q = V + A - mean(A)")
 parser.add_argument("--terminal-on-life-loss", action="store_true",
                     help="treat life loss as terminal in training targets (evaluation always plays full games)")
 parser.add_argument("--frame-stack", type=int, default=4,
@@ -53,7 +56,7 @@ if args.frame_stack < 1:
     parser.error("--frame-stack must be >= 1")
 ablation = dict(terminal_on_life_loss=args.terminal_on_life_loss, frame_stack=args.frame_stack,
                 obs_type=args.obs_type, reward_clipping=args.reward_clipping,
-                reward_scale=args.reward_scale)
+                reward_scale=args.reward_scale, dueling=args.dueling)
 exp_dir = Path("runs") / args.name
 if exp_dir.exists():
     raise SystemExit(f"{exp_dir} already exists; choose another --name to avoid overwriting results")

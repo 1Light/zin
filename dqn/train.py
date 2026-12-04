@@ -50,7 +50,8 @@ def training(
         frame_stack = 4,
         obs_type = "pixels",
         reward_clipping = True,
-        reward_scale = 0.01
+        reward_scale = 0.01,
+        dueling = False
 ):
     # seed the agent's randomness: network init (torch), epsilon-greedy (random), numpy
     random.seed(seed)
@@ -62,7 +63,7 @@ def training(
                   capacity=capacity, batch_size=batch_size, learning_rate=learning_rate,
                   gemma=gemma, C=C, terminal_on_life_loss=terminal_on_life_loss,
                   frame_stack=frame_stack, obs_type=obs_type,
-                  reward_clipping=reward_clipping, reward_scale=reward_scale)
+                  reward_clipping=reward_clipping, reward_scale=reward_scale, dueling=dueling)
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     with open(run_dir / "config.json", "w") as f:
@@ -78,7 +79,7 @@ def training(
     training_env.reset(seed=seed)
     training_env.action_space.seed(seed=seed)
 
-    qnet = make_qnet(frame_stack=frame_stack, obs_type=obs_type).to(device)
+    qnet = make_qnet(frame_stack=frame_stack, obs_type=obs_type, dueling=dueling).to(device)
     target_net = copy.deepcopy(qnet)
     optimizer = optim.Adam(qnet.parameters(), lr=learning_rate)
 
