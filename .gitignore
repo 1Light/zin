@@ -10,12 +10,11 @@
 __pycache__/
 *.py[cod]
 
-# Training runs: track only per-run logs/configs and per-experiment results
+# Training runs: track every .json / .csv (configs, train logs, tuning scores, results) for plotting;
+# checkpoints (.pt) and temp files stay out
 !/runs/
 /runs/**
 !/runs/**/
-!/runs/**/train_log.csv
-!/runs/**/config.json
-!/runs/*/results.json
-!/runs/*/experiment.json
-!/runs/*/tuning_scores.json
+!/runs/**/*.json
+!/runs/**/*.csv
+/runs/.claims/
