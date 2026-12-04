@@ -19,12 +19,23 @@ from dqn.utils.sample_action import sample_action
 from dqn.utils.data import to_nn_input
 from dqn.utils.env import make_env, obs_shape
 
-def update(target_net, update_net, data, optimizer, gemma):
+def td_target(target_net, update_net, r, s_next, terminate, gemma, double=False):
+    """TD target. DQN: max_a Q_target(s', a). Double DQN (van Hasselt et al., 2016): the online
+    network picks the action, the target network values it: Q_target(s', argmax_a Q_online(s', a))."""
+    with torch.no_grad():
+        q_next = target_net(s_next)
+        if double:
+            a_next = update_net(s_next).argmax(dim=-1, keepdim=True)
+            next_value = q_next.gather(1, a_next).squeeze(1)
+        else:
+            next_value = q_next.max(dim=-1).values
+        return r + (1 - terminate) * gemma * next_value
+
+def update(target_net, update_net, data, optimizer, gemma, double=False):
     s, a, r, s_next, terminate = data
     s, s_next = to_nn_input(s), to_nn_input(s_next)
 
-    with torch.no_grad():
-        target = r + (1 - terminate) * gemma * target_net(s_next).max(dim=-1).values
+    target = td_target(target_net, update_net, r, s_next, terminate, gemma, double)
     q_values = update_net(s).gather(1, a.long().unsqueeze(1)).squeeze(1)
     loss = F.smooth_l1_loss(q_values, target)
 
@@ -51,7 +62,8 @@ def training(
         obs_type = "pixels",
         reward_clipping = True,
         reward_scale = 0.01,
-        dueling = False
+        dueling = False,
+        double = False
 ):
     # seed the agent's randomness: network init (torch), epsilon-greedy (random), numpy
     random.seed(seed)
@@ -63,7 +75,8 @@ def training(
                   capacity=capacity, batch_size=batch_size, learning_rate=learning_rate,
                   gemma=gemma, C=C, terminal_on_life_loss=terminal_on_life_loss,
                   frame_stack=frame_stack, obs_type=obs_type,
-                  reward_clipping=reward_clipping, reward_scale=reward_scale, dueling=dueling)
+                  reward_clipping=reward_clipping, reward_scale=reward_scale, dueling=dueling,
+                  double=double)
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     with open(run_dir / "config.json", "w") as f:
@@ -131,7 +144,7 @@ def training(
 
             data_batch = replay_buffer.sample(batch_size)
 
-            losses.append(update(target_net, qnet, data_batch, optimizer, gemma))
+            losses.append(update(target_net, qnet, data_batch, optimizer, gemma, double))
             trained_steps += 1
             episode_return += r  # raw game score, not the clipped reward
 

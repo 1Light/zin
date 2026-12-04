@@ -46,10 +46,20 @@ def write_json_atomic(path, obj):
     tmp.write_text(json.dumps(obj, indent=2))
     tmp.replace(path)
 
+# settings added after experiments had been run: an experiment.json without the key used this value
+ADDED_LATER = dict(double=False)
+
+def done_exit():
+    """End an --only process right after its outputs are saved. os._exit skips interpreter teardown,
+    where processes sometimes hung after training (zombie keeping the Slurm job and its GPU)."""
+    sys.stdout.flush(); sys.stderr.flush()
+    os._exit(0)
+
 def check_resume_settings():
     """Refuse to resume an experiment that was started with different settings."""
     if exp_file.exists():
         saved = json.loads(exp_file.read_text())
+        saved = {**{k: v for k, v in ADDED_LATER.items() if k not in saved}, **saved}
         if saved != json.loads(json.dumps(experiment)):
             diff = {k: (saved.get(k), v) for k, v in json.loads(json.dumps(experiment)).items() if saved.get(k) != v}
             raise SystemExit(f"{exp_dir} was started with different settings (saved, now): {diff}")
@@ -57,7 +67,7 @@ def check_resume_settings():
     # started before experiment.json existed: compare against every run's config.json
     # (keys missing in older configs take the default the code had before they were added)
     defaults = dict(terminal_on_life_loss=False, frame_stack=4, obs_type="pixels",
-                    reward_clipping=True, reward_scale=0.01, dueling=False)
+                    reward_clipping=True, reward_scale=0.01, dueling=False, double=False)
     for cfg_file in sorted(exp_dir.glob("*/**/config.json")):
         cfg = json.loads(cfg_file.read_text())
         stage = cfg_file.relative_to(exp_dir).parts[0]
@@ -91,6 +101,8 @@ parser.add_argument("--gpu", type=int, default=0,
                     help="which of the job's allocated GPUs to use (0, 1, ...); does not affect results")
 # experiment settings (model + ablations), not hyperparameters: fixed for the whole experiment
 # (tuning + final runs)
+parser.add_argument("--double", action="store_true",
+                    help="Double DQN target: the online network picks the next action, the target network values it")
 parser.add_argument("--dueling", action="store_true",
                     help="dueling Q-network: value and advantage streams, Q = V + A - mean(A)")
 parser.add_argument("--terminal-on-life-loss", action="store_true",
@@ -125,7 +137,7 @@ print(f"device: {device}", flush=True)
 tuning_budget, final_budget = args.tuning_budget, args.final_budget
 ablation = dict(terminal_on_life_loss=args.terminal_on_life_loss, frame_stack=args.frame_stack,
                 obs_type=args.obs_type, reward_clipping=args.reward_clipping,
-                reward_scale=args.reward_scale, dueling=args.dueling)
+                reward_scale=args.reward_scale, dueling=args.dueling, double=args.double)
 
 # grid search: add a key or a value here to search more; the loop stays the same
 search_space = {
@@ -176,12 +188,12 @@ def unfinished(dirs_budget):
 # --only: one piece of the experiment, then exit
 if args.only == "tuning":
     run_tuning(*tuning_runs[args.index])
-    sys.exit(0)
+    done_exit()
 if args.only == "final":
     if not tuning_file.exists():
         raise SystemExit(f"{tuning_file} not found: run --only select after all tuning runs finish")
     run_final(final_seeds[args.index], json.loads(tuning_file.read_text())["best_config"])
-    sys.exit(0)
+    done_exit()
 if args.only == "select":
     missing = unfinished([(tuning_dir(c, s), tuning_budget) for c, s in tuning_runs])
     if missing:
@@ -228,7 +240,7 @@ else:
     write_json_atomic(tuning_file, dict(tuning_scores=tuning_scores, best_config=best_config))
 print(f"best config: {best_config}")
 if args.only == "select":
-    sys.exit(0)
+    done_exit()
 
 # fix hyperparameter
 # start formal training (finished runs are skipped)
@@ -247,3 +259,5 @@ with open(exp_dir / "results.json", "w") as f:
     json.dump(dict(**ablation,
                    tuning_scores=tuning_scores, best_config=best_config,
                    test_scores=test_scores, test_mean=float(np.mean(test_scores))), f, indent=2)
+if args.only:
+    done_exit()
