@@ -1,0 +1,18 @@
+# Allowlist: ignore everything at the top level, then re-include what we track.
+/*
+!/.gitignore
+!/requirements.txt
+!/docs/
+!/dqn/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Training runs: track only per-run logs/configs and per-experiment results
+!/runs/
+/runs/**
+!/runs/**/
+!/runs/**/train_log.csv
+!/runs/**/config.json
+!/runs/*/results.json
