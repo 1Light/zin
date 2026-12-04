@@ -65,14 +65,14 @@ tuning_seeds = [0, 2]          # seeds 0-1
 validation_seeds = [1000, 1010]  # seeds 1000-1009
 test_seeds = [9000, 9030]        # seeds 9000-9029
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
 # experiment name -> runs/<name>/{experiment.json,tuning,tuning_scores.json,final,results.json}
 parser = argparse.ArgumentParser()
 parser.add_argument("--name", required=True, help="experiment name, e.g. dqn_bs_lr_grid")
 parser.add_argument("--resume", action="store_true",
                     help="continue runs/<name> after a job was killed (e.g. by the time limit): "
                          "finished tuning runs and final seeds are kept, unfinished ones are rerun")
+parser.add_argument("--gpu", type=int, default=0,
+                    help="which of the job's allocated GPUs to use (0, 1, ...); does not affect results")
 # experiment settings (model + ablations), not hyperparameters: fixed for the whole experiment
 # (tuning + final runs)
 parser.add_argument("--dueling", action="store_true",
@@ -94,6 +94,14 @@ parser.add_argument("--final-budget", type=int, default=1_000_000, help="steps p
 args = parser.parse_args()
 if args.frame_stack < 1:
     parser.error("--frame-stack must be >= 1")
+if torch.cuda.is_available():
+    if not 0 <= args.gpu < torch.cuda.device_count():
+        parser.error(f"--gpu {args.gpu}: this job has {torch.cuda.device_count()} GPU(s)")
+    device = torch.device(f"cuda:{args.gpu}")
+    torch.cuda.set_device(device)  # so nothing lands on GPU 0 by default
+else:
+    device = torch.device("cpu")
+print(f"device: {device}", flush=True)
 tuning_budget, final_budget = args.tuning_budget, args.final_budget
 ablation = dict(terminal_on_life_loss=args.terminal_on_life_loss, frame_stack=args.frame_stack,
                 obs_type=args.obs_type, reward_clipping=args.reward_clipping,
