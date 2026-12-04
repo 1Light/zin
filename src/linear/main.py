@@ -104,11 +104,13 @@ def play(q: LinearQ, cfg: Config, seed: int, epsilon: float, sticky: float, fram
         if info["lives"] < lives:
             life_lost.append(t)
         lives, score, done, t = info["lives"], score + reward, terminated or truncated, t + 1
+    wave = int(env.unwrapped.ale.getRAM()[104]) + 1
     env.close()
     return {
         "seed": seed,
         "score": score,
         "length": t,
+        "wave": wave,
         "truncated": bool(truncated),
         "action_counts": np.bincount(actions, minlength=len(ACTIONS)).tolist(),
         "life_lost_steps": life_lost,
