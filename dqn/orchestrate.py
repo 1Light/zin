@@ -6,18 +6,20 @@ import numpy as np
 import torch
 from dqn.train import training
 from dqn.evaluate import evaluate
-from dqn.model import QNet
+from dqn.model import make_qnet
 
 def load_qnet(checkpoint_path, device):
-    """Rebuild the network and fill it with saved weights."""
-    qnet = QNet().to(device)
+    """Rebuild the network for this experiment's input and fill it with saved weights."""
+    qnet = make_qnet(frame_stack=args.frame_stack, obs_type=args.obs_type).to(device)
     qnet.load_state_dict(torch.load(checkpoint_path, map_location=device))
     qnet.eval()
     return qnet
 
 def score(qnet, seeds):
     """Mean return of a frozen agent over one episode per environment seed."""
-    return float(np.mean([evaluate(device=device, seed=s, qnet=qnet) for s in range(*seeds)]))
+    return float(np.mean([evaluate(device=device, seed=s, qnet=qnet,
+                                   frame_stack=args.frame_stack, obs_type=args.obs_type)
+                          for s in range(*seeds)]))
 
 def config_name(config):
     return "_".join(f"{k}={v}" for k, v in config.items())
@@ -34,10 +36,24 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # experiment name -> runs/<name>/{tuning,final,results.json}
 parser = argparse.ArgumentParser()
 parser.add_argument("--name", required=True, help="experiment name, e.g. dqn_bs_lr_grid")
-# environment setting, not a hyperparameter: fixed for the whole experiment
+# ablation settings, not hyperparameters: fixed for the whole experiment (tuning + final runs)
 parser.add_argument("--terminal-on-life-loss", action="store_true",
                     help="treat life loss as terminal in training targets (evaluation always plays full games)")
+parser.add_argument("--frame-stack", type=int, default=4,
+                    help="number of stacked observations; the frame-stack ablation uses 1")
+parser.add_argument("--obs-type", choices=["pixels", "ram"], default="pixels",
+                    help="pixels: 84x84 grayscale frames + CNN; ram: 128 RAM bytes + MLP")
+parser.add_argument("--no-reward-clipping", dest="reward_clipping", action="store_false",
+                    help="learn from the raw game score times --reward-scale instead of sign(reward) "
+                         "(evaluation always reports the raw score)")
+parser.add_argument("--reward-scale", type=float, default=0.01,
+                    help="multiplier on the raw score when reward clipping is off")
 args = parser.parse_args()
+if args.frame_stack < 1:
+    parser.error("--frame-stack must be >= 1")
+ablation = dict(terminal_on_life_loss=args.terminal_on_life_loss, frame_stack=args.frame_stack,
+                obs_type=args.obs_type, reward_clipping=args.reward_clipping,
+                reward_scale=args.reward_scale)
 exp_dir = Path("runs") / args.name
 if exp_dir.exists():
     raise SystemExit(f"{exp_dir} already exists; choose another --name to avoid overwriting results")
@@ -57,7 +73,7 @@ for config, seed in itertools.product(configs, range(*tuning_seeds)):
         run_dir=exp_dir / "tuning" / config_name(config) / f"seed{seed}",
         max_train_budget=tuning_budget,
         checkpoint_every=tuning_budget,  # save only the final model; tuning scores the end of each run
-        terminal_on_life_loss=args.terminal_on_life_loss,
+        **ablation,
         **config
     )
 
@@ -84,7 +100,7 @@ for seed in range(*training_seeds):
         seed=seed,
         run_dir=exp_dir / "final" / f"seed{seed}",
         max_train_budget=final_budget,
-        terminal_on_life_loss=args.terminal_on_life_loss,
+        **ablation,
         **best_config
     )
 
@@ -97,6 +113,6 @@ print(f"test scores per agent: {test_scores}")
 print(f"test mean: {np.mean(test_scores):.1f}")
 
 with open(exp_dir / "results.json", "w") as f:
-    json.dump(dict(terminal_on_life_loss=args.terminal_on_life_loss,
+    json.dump(dict(**ablation,
                    tuning_scores=tuning_scores, best_config=best_config,
                    test_scores=test_scores, test_mean=float(np.mean(test_scores))), f, indent=2)

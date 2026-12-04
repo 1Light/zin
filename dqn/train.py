@@ -13,10 +13,11 @@ import random
 import torch.optim as optim
 import matplotlib.pyplot as plt
 from pathlib import Path
-from dqn.model import QNet
+from dqn.model import make_qnet
 from dqn.utils.replay_buffer import ReplayBuffer
 from dqn.utils.sample_action import sample_action
 from dqn.utils.data import to_nn_input
+from dqn.utils.env import make_env, obs_shape
 
 def update(target_net, update_net, data, optimizer, gemma):
     s, a, r, s_next, terminate = data
@@ -45,7 +46,11 @@ def training(
         C = 2000,
         run_dir = "runs/default",
         checkpoint_every = 100_000,
-        terminal_on_life_loss = False
+        terminal_on_life_loss = False,
+        frame_stack = 4,
+        obs_type = "pixels",
+        reward_clipping = True,
+        reward_scale = 0.01
 ):
     # seed the agent's randomness: network init (torch), epsilon-greedy (random), numpy
     random.seed(seed)
@@ -55,7 +60,9 @@ def training(
     # one folder per run: config.json, train_log.csv, checkpoints
     config = dict(seed=seed, max_train_budget=max_train_budget, max_steps_episode=max_steps_episode,
                   capacity=capacity, batch_size=batch_size, learning_rate=learning_rate,
-                  gemma=gemma, C=C, terminal_on_life_loss=terminal_on_life_loss)
+                  gemma=gemma, C=C, terminal_on_life_loss=terminal_on_life_loss,
+                  frame_stack=frame_stack, obs_type=obs_type,
+                  reward_clipping=reward_clipping, reward_scale=reward_scale)
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     with open(run_dir / "config.json", "w") as f:
@@ -66,19 +73,20 @@ def training(
     log.writerow(["trained_steps", "episode", "episode_return", "episode_length", "mean_loss"])
     episode = 0
 
-    training_env = gym.make("ALE/Assault-v5",
-                frameskip=1,
-                )
-    training_env = AtariPreprocessing(training_env, frame_skip=4, screen_size=84, grayscale_obs=True)
-    training_env = FrameStackObservation(training_env, stack_size=4)  # obs: (4, 84, 84) uint8
+    # obs: (frame_stack, 84, 84) uint8 for pixels, (frame_stack, 128) uint8 for RAM
+    training_env = make_env(frame_stack=frame_stack, obs_type=obs_type)
     training_env.reset(seed=seed)
     training_env.action_space.seed(seed=seed)
 
-    qnet = QNet().to(device)
+    qnet = make_qnet(frame_stack=frame_stack, obs_type=obs_type).to(device)
     target_net = copy.deepcopy(qnet)
     optimizer = optim.Adam(qnet.parameters(), lr=learning_rate)
 
-    replay_buffer = ReplayBuffer(device, capacity)
+    replay_buffer = ReplayBuffer(device, capacity, obs_shape=obs_shape(frame_stack, obs_type))
+
+    def train_reward(r):
+        # reward used in the learning target: sign clipping, or the raw score times a fixed scale
+        return np.sign(r) if reward_clipping else r * reward_scale
 
     trained_steps = 0
 
@@ -96,7 +104,7 @@ def training(
             # life loss: terminal for the learning target only; the game itself continues
             life_lost = terminal_on_life_loss and info["lives"] < lives
             lives = info["lives"]
-            replay_buffer.push(s, a, np.sign(r), s_next, terminated or life_lost)
+            replay_buffer.push(s, a, train_reward(r), s_next, terminated or life_lost)
 
             s, j = s_next, j + 1
 
@@ -117,7 +125,7 @@ def training(
             # life loss: terminal for the learning target only; the game itself continues
             life_lost = terminal_on_life_loss and info["lives"] < lives
             lives = info["lives"]
-            replay_buffer.push(s, a, np.sign(r), s_next, terminated or life_lost)
+            replay_buffer.push(s, a, train_reward(r), s_next, terminated or life_lost)
             # the latest sample seems very hard to be sampled
 
             data_batch = replay_buffer.sample(batch_size)

@@ -4,6 +4,7 @@
 !/requirements.txt
 !/docs/
 !/dqn/
+!/scripts/
 
 # Python bytecode
 __pycache__/

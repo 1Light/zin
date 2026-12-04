@@ -1,0 +1,30 @@
+#!/bin/bash
+# Formal training of the representation ablations: four orchestrate runs in parallel on one GPU.
+# Each run tunes batch_size x learning_rate on its own (8 short runs), then trains 5 seeds
+# at the full budget and writes runs/<name>/results.json. Baseline = runs/dqn_bs_lr_grid.
+# Submit from the repo root: sbatch scripts/train_ablations.sh
+#SBATCH --job-name=dqn-ablations
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --partition=long
+#SBATCH --qos=gpu-12
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --time=72:00:00
+
+# replay buffers live on the GPU (~5.6 GB for 4x84x84 pixels, ~2.8 GB for 2 frames, ~1.4 GB for 1,
+# <0.2 GB for RAM), so host memory only holds the env loops
+
+source /nfs-stor/$USER/envs/dqn/bin/activate
+cd /nfs-stor/$USER/projects/rl/assault_dqn
+mkdir -p logs
+
+# frame stack 4 -> 1
+python -m dqn.orchestrate --name dqn_frame_stack1 --frame-stack 1     > logs/dqn_frame_stack1-$SLURM_JOB_ID.log 2>&1 &
+# pixels -> RAM (128 bytes x 4 stacked, MLP instead of CNN)
+python -m dqn.orchestrate --name dqn_ram --obs-type ram               > logs/dqn_ram-$SLURM_JOB_ID.log 2>&1 &
+# reward clipping on -> off (raw score x 0.01)
+python -m dqn.orchestrate --name dqn_no_reward_clip --no-reward-clipping > logs/dqn_no_reward_clip-$SLURM_JOB_ID.log 2>&1 &
+# frame stack 4 -> 2 (completes the proposal's k in {1, 2, 4}; k=4 is runs/dqn_bs_lr_grid)
+python -m dqn.orchestrate --name dqn_frame_stack2 --frame-stack 2     > logs/dqn_frame_stack2-$SLURM_JOB_ID.log 2>&1 &
+wait   # keep the job alive until all runs finish
