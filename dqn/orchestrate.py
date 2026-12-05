@@ -204,8 +204,11 @@ if args.only == "report":
         raise SystemExit(f"cannot report, unfinished final runs: {missing} (tuning_scores.json exists: {tuning_file.exists()})")
 
 # loop over all hyperparameter (finished runs are skipped)
-for config, seed in tuning_runs:
-    run_tuning(config, seed)
+# --only report needs only the saved selection and the final runs (checked above): an experiment
+# whose selection was copied from another one has no tuning runs, and must not train them here
+if args.only != "report":
+    for config, seed in tuning_runs:
+        run_tuning(config, seed)
 
 # validation and hyperparameter selection
 # score of a config = mean validation score of its agents (one per tuning seed).
