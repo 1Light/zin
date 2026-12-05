@@ -10,7 +10,7 @@ import numpy as np
 ACTIONS = ["NOOP", "FIRE", "UP", "RIGHT", "LEFT", "RIGHTFIRE", "LEFTFIRE"]
 RANDOM, HUMAN = 222.4, 1496.0
 OUT = Path("results/q_learning")
-COLORS = {"random": "#9aa0a6", "linear": "#e8a33d", "dqn": "#3b6fd8", "ddqn": "#2a9d6f", "ppo": "#b0479b"}
+COLORS = {"random": "#9aa0a6", "linear": "#e8a33d", "dqn": "#3b6fd8", "ddqn": "#2a9d6f", "ppo": "#b0479b", "notarget": "#d1495b", "lifeloss": "#7a5195", "ram": "#e07b39"}
 
 
 def bootstrap_ci(values, n=10_000, seed=0):
@@ -29,7 +29,7 @@ def iqm(values):
 def summarize(run_scores: dict[str, list[float]]) -> dict:
     seed_means = [float(np.mean(s)) for s in run_scores.values()]
     pooled = [x for s in run_scores.values() for x in s]
-    lo, hi = bootstrap_ci(seed_means)
+    lo, hi = bootstrap_ci(seed_means if len(seed_means) > 1 else pooled)
     mean = float(np.mean(seed_means))
     return {
         "mean": mean,
@@ -78,8 +78,8 @@ def plot_curves(groups: dict, path: Path):
     for name, runs in groups.items():
         steps, values = curves(runs)
         mean = values.mean(axis=0)
-        ax.plot(steps / 1e6, mean, label=name, color=COLORS[name.split()[0]], lw=2)
-        ax.fill_between(steps / 1e6, values.min(axis=0), values.max(axis=0), color=COLORS[name.split()[0]], alpha=0.15)
+        ax.plot(steps / 1e6, mean, label=name, color=COLORS[name.split()[-1]], lw=2)
+        ax.fill_between(steps / 1e6, values.min(axis=0), values.max(axis=0), color=COLORS[name.split()[-1]], alpha=0.15)
     ax.axhline(RANDOM, color="gray", ls=":", lw=1, label="random (Mnih 2015)")
     ax.axhline(HUMAN, color="black", ls=":", lw=1, label="human (Mnih 2015)")
     ax.set_xlabel("agent steps (millions)")
@@ -198,15 +198,96 @@ def random_baseline():
     return scores
 
 
+def paired_diff(a: dict, b: dict) -> dict:
+    seeds = sorted(set(a) & set(b))
+    diffs = [b[k] - a[k] for k in seeds]
+    lo, hi = bootstrap_ci(diffs)
+    return {"mean": float(np.mean(diffs)), "ci95": [lo, hi], "per_seed": dict(zip(seeds, diffs))}
+
+
+def seed_scores(runs: dict, key: str = "final") -> dict:
+    return {k.rsplit("_", 1)[1]: float(np.mean([e["score"] for e in r[key]["episodes"]])) for k, r in runs.items()}
+
+
+def episode_stats(runs: dict) -> dict:
+    e = [x for r in runs.values() for x in r["final"]["episodes"]]
+    causes = [c for x in e for c in x.get("life_lost_causes", [])]
+    waves = [x["wave"] for x in e if "wave" in x]
+    out = {
+        "mean_length": float(np.mean([x["length"] for x in e])),
+        "mean_wave": float(np.mean(waves)) if waves else None,
+        "wave_counts": {int(w): waves.count(w) for w in sorted(set(waves))},
+        "life_lost_causes": {c: causes.count(c) for c in sorted(set(causes))},
+    }
+    if "q_taken_mean" in e[0]:
+        out["q_pred"] = float(np.mean([x["q_taken_mean"] for x in e]))
+        out["q_realized"] = float(np.mean([x["discounted_return_mean"] for x in e]))
+        out["overestimation"] = out["q_pred"] - out["q_realized"]
+    return out
+
+
+def runs_csv(path: Path):
+    import csv
+
+    rows = []
+    for d in sorted(list(Path("results/linear").rglob("*_seed*")) + list(Path("results/dqn").rglob("*_seed*"))):
+        if not (d / "train.json").exists():
+            continue
+        cfg = json.loads((d / "config.json").read_text())
+        train = json.loads((d / "train.json").read_text())
+        val = [v[1] for v in train["validation"]]
+        test = {f.stem.removeprefix("test_"): json.loads(f.read_text())["mean"] for f in d.glob("test_*.json")}
+        rows.append({
+            "group": str(d.parent),
+            "run": d.name,
+            "seed": cfg["seed"],
+            "commit": cfg.get("commit", "pre-dadf1fe (uncommitted, same algorithm)"),
+            "total_steps": cfg["total_steps"],
+            "config": json.dumps({k: v for k, v in cfg.items() if k not in ("seed", "commit", "out", "env_id")}),
+            "val_last": val[-1] if val else "",
+            "val_best": max(val) if val else "",
+            "val_auc": float(np.mean(val)) if val else "",
+            "test_final": test.get("final", ""),
+            "test_best": test.get("best", ""),
+            "test_final_sticky0": test.get("final_sticky0.0", ""),
+            "minutes": round(train.get("minutes", 0), 1),
+        })
+    with open(path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    return rows
+
+
+def plot_waves(groups: dict, path: Path):
+    fig, ax = plt.subplots(figsize=(8, 4))
+    for name, runs in groups.items():
+        e = [x for r in runs.values() for x in r["final"]["episodes"]]
+        jitter = np.random.default_rng(0).uniform(-0.15, 0.15, len(e))
+        ax.scatter(np.array([x["wave"] for x in e]) + jitter, [x["score"] for x in e], s=8, alpha=0.5, color=COLORS[name], label=name)
+    ax.set(xlabel="wave reached (ram[104] + 1)", ylabel="test score")
+    ax.legend(frameon=False)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     if not (OUT / "random_test.json").exists():
         random_baseline()
-    linear_best = json.loads((Path("results/linear") / "best_config.json").read_text())
+    linear_best = json.loads(Path("results/linear/best_config.json").read_text())
+    tuned = "_tuned" if Path("results/dqn/dqn_tuned_seed0").exists() else ""
     groups = {
         "linear": load_runs(Path("results/linear"), linear_best["prefix"]),
-        "dqn": load_runs(Path("results/dqn"), "dqn"),
-        "ddqn": load_runs(Path("results/dqn"), "ddqn"),
+        "dqn": load_runs(Path("results/dqn"), f"dqn{tuned}"),
+        "ddqn": load_runs(Path("results/dqn"), f"ddqn{tuned}"),
+    }
+    ablations = {
+        name: load_runs(Path("results/dqn"), f"dqn_{name}")
+        for name in ["notarget", "lifeloss", "ram"]
+        if list(Path("results/dqn").glob(f"dqn_{name}_seed*/test_final.json"))
     }
     ppo = ppo_runs()
     random_scores = json.loads((OUT / "random_test.json").read_text())["scores"]
@@ -215,31 +296,44 @@ def main():
     for name, runs in groups.items():
         table[name] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in runs.items()})
         table[name]["auc"] = float(curves(runs)[1].mean())
+        table[name]["train_minutes"] = float(np.mean([r["train"]["minutes"] for r in runs.values()]))
+        table[name].update(episode_stats(runs))
         table[f"{name} best-ckpt"] = summarize({k: [e["score"] for e in r["best"]["episodes"]] for k, r in runs.items()})
-        table[f"{name} sticky=0"] = summarize(
-            {k: [e["score"] for e in r["final_sticky0.0"]["episodes"]] for k, r in runs.items()}
-        )
-    table["ppo"] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in ppo.items()})
-    table["ppo"]["auc"] = float(curves(ppo)[1].mean())
+        table[f"{name} sticky=0"] = summarize({k: [e["score"] for e in r["final_sticky0.0"]["episodes"]] for k, r in runs.items()})
+    table["ppo (best-ckpt, greedy)"] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in ppo.items()})
+    table["ppo (best-ckpt, greedy)"]["auc"] = float(curves(ppo)[1].mean())
 
-    for name in ["dqn", "ddqn"]:
-        e = [x for r in groups[name].values() for x in r["final"]["episodes"]]
-        table[name]["q_pred"] = float(np.mean([x["q_taken_mean"] for x in e]))
-        table[name]["q_realized"] = float(np.mean([x["discounted_return_mean"] for x in e]))
-        table[name]["overestimation"] = table[name]["q_pred"] - table[name]["q_realized"]
-        causes = [c for x in e for c in x.get("life_lost_causes", [])]
-        table[name]["life_lost_causes"] = {c: causes.count(c) for c in set(causes)}
-        table[name]["train_minutes"] = float(np.mean([r["train"]["minutes"] for r in groups[name].values()]))
-    table["linear"]["train_minutes"] = float(np.mean([r["train"]["minutes"] for r in groups["linear"].values()]))
+    comparisons = {
+        "ddqn - dqn (final)": paired_diff(seed_scores(groups["dqn"]), seed_scores(groups["ddqn"])),
+        "ddqn - dqn (best-ckpt)": paired_diff(seed_scores(groups["dqn"], "best"), seed_scores(groups["ddqn"], "best")),
+        "ddqn - dqn (validation AUC)": paired_diff(
+            {k.rsplit("_", 1)[1]: v for k, v in zip(groups["dqn"], curves(groups["dqn"])[1].mean(axis=1))},
+            {k.rsplit("_", 1)[1]: v for k, v in zip(groups["ddqn"], curves(groups["ddqn"])[1].mean(axis=1))},
+        ),
+    }
+    for name in ["linear", "dqn", "ddqn"]:
+        sticky = {k.rsplit("_", 1)[1]: float(np.mean([e["score"] for e in r["final_sticky0.0"]["episodes"]])) for k, r in groups[name].items()}
+        comparisons[f"{name}: sticky 0 - sticky 0.25"] = paired_diff(seed_scores(groups[name]), sticky)
+    for name, runs in ablations.items():
+        table[f"dqn ablation: {name}"] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in runs.items()})
+        table[f"dqn ablation: {name}"]["auc"] = float(curves(runs)[1].mean())
+        table[f"dqn ablation: {name}"].update(episode_stats(runs))
+        comparisons[f"ablation {name} - dqn"] = paired_diff(seed_scores(groups["dqn"]), seed_scores(runs))
 
-    (OUT / "summary.json").write_text(json.dumps(table, indent=2))
+    (OUT / "summary.json").write_text(json.dumps({"table": table, "comparisons": comparisons}, indent=2))
+    runs_csv(OUT / "runs.csv")
     plot_curves({"linear": groups["linear"], "dqn": groups["dqn"], "ddqn": groups["ddqn"], "ppo": ppo}, OUT / "learning_curves.png")
-    plot_scores({k: table[k] for k in ["random", "linear", "dqn", "ddqn", "ppo"]}, OUT / "test_scores.png")
+    plot_scores({k: table[k] for k in ["random", "linear", "dqn", "ddqn", "ppo (best-ckpt, greedy)"]}, OUT / "test_scores.png")
     plot_overestimation({"dqn": groups["dqn"], "ddqn": groups["ddqn"]}, OUT / "overestimation.png")
     plot_actions(groups, OUT / "action_distribution.png")
     plot_errors({"dqn": groups["dqn"], "ddqn": groups["ddqn"]}, OUT / "error_analysis.png")
+    plot_waves(groups, OUT / "score_by_wave.png")
+    if ablations:
+        plot_curves({"dqn": groups["dqn"], **{f"dqn {k}": v for k, v in ablations.items()}}, OUT / "ablation_curves.png")
     for k, s in table.items():
-        print(f"{k:18s} mean {s['mean']:7.1f}  CI [{s['ci95'][0]:.0f}, {s['ci95'][1]:.0f}]  IQM {s['iqm']:7.1f}  HNS {s['human_normalized']:.2f}")
+        print(f"{k:28s} mean {s['mean']:7.1f}  CI [{s['ci95'][0]:.0f}, {s['ci95'][1]:.0f}]  IQM {s['iqm']:7.1f}  HNS {s['human_normalized']:.2f}")
+    for k, c in comparisons.items():
+        print(f"{k:32s} diff {c['mean']:7.1f}  CI [{c['ci95'][0]:.0f}, {c['ci95'][1]:.0f}]")
 
 
 if __name__ == "__main__":
