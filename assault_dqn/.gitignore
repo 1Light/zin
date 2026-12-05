@@ -1,0 +1,20 @@
+# Allowlist: ignore everything at the top level, then re-include what we track.
+/*
+!/.gitignore
+!/requirements.txt
+!/docs/
+!/dqn/
+!/scripts/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Training runs: track every .json / .csv (configs, train logs, tuning scores, results) for plotting;
+# checkpoints (.pt) and temp files stay out
+!/runs/
+/runs/**
+!/runs/**/
+!/runs/**/*.json
+!/runs/**/*.csv
+/runs/.claims/
