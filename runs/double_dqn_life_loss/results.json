@@ -1,0 +1,27 @@
+{
+  "terminal_on_life_loss": true,
+  "frame_stack": 4,
+  "obs_type": "pixels",
+  "reward_clipping": true,
+  "reward_scale": 0.01,
+  "dueling": false,
+  "double": true,
+  "tuning_scores": {
+    "batch_size=128_learning_rate=0.0001": 439.95,
+    "batch_size=128_learning_rate=0.00025": 452.55,
+    "batch_size=32_learning_rate=0.0001": 555.35,
+    "batch_size=32_learning_rate=0.00025": 564.3499999999999
+  },
+  "best_config": {
+    "batch_size": 32,
+    "learning_rate": 0.00025
+  },
+  "test_scores": [
+    517.1,
+    468.26666666666665,
+    635.7333333333333,
+    583.7,
+    679.1333333333333
+  ],
+  "test_mean": 576.7866666666666
+}
