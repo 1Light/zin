@@ -10,7 +10,7 @@
 # sbatch -J q_ddqn         scripts/q_learning/run.sbatch dqn "0 1 2 3 4" --double
 # sbatch -J q_notarget     scripts/q_learning/run.sbatch dqn "0 1 2" --tag notarget --target_update_every 1
 # sbatch -J q_tune0        scripts/q_learning/run.sbatch dqn-tune 0
-# sbatch -J q_linear       scripts/q_learning/run.sbatch linear
+# sbatch -J q_sarsa        scripts/q_learning/run.sbatch sarsa
 
 set -e
 cd /home/imran.turganov/deep_learning_project/zin
@@ -56,19 +56,27 @@ if [ "$MODE" = dqn-tune ]; then
     wait
 fi
 
-if [ "$MODE" = linear ]; then
-    for f in bytes bits deltas; do for lr in 0.1 0.01 0.001; do for s in 0 1; do
-        $PY -m src.linear.main train --features $f --lr $lr --seed $s --total_steps 500000 --out results/linear/tuning \
-            > logs/tune_${f}_${lr}_$s.log 2>&1 &
-    done; done; done
-    wait
-    $PY -m src.analysis select results/linear/tuning results/linear/best_config.json | tee logs/linear_select.log
-    read f lr < <($PY -c "import json; c=json.load(open('results/linear/best_config.json'))['config']; print(c['features'], c['lr'])")
-    for s in 0 1 2 3 4; do
-        ($PY -m src.linear.main train --features $f --lr $lr --seed $s > logs/linear_seed$s.log 2>&1
-         name=linear_${f}_lr${lr}_seed$s
-         for ckpt in final best; do $PY -m src.linear.main test checkpoints/linear/${name}_$ckpt.npz; done
-         $PY -m src.linear.main test checkpoints/linear/${name}_final.npz --sticky 0) >> logs/linear_test.log 2>&1 &
+if [ "$MODE" = sarsa ]; then
+    for c in "bytes 0.01 100000 0.95" "bytes 0.1 250000 0.99" "bits 0.01 100000 0.99" "bits 0.1 250000 0.95" \
+             "deltas 0.01 250000 0.95" "deltas 0.1 100000 0.99" "bytes 0.01 250000 0.99" "bytes 0.1 100000 0.95"; do
+        read f lr eps g <<< "$c"
+        for s in 0 1; do
+            $PY -m src.sarsa.main train --seed $s --total_steps 500000 --out results/sarsa/tuning \
+                --features $f --lr $lr --eps_decay_steps $eps --gamma $g > logs/tune_sarsa_${f}_${lr}_${eps}_${g}_$s.log 2>&1 &
+        done
     done
     wait
+    $PY -m src.analysis select results/sarsa/tuning results/sarsa/best_config.json | tee logs/sarsa_select.log
+    read f lr eps g < <($PY -c "import json; c=json.load(open('results/sarsa/best_config.json'))['config']; print(c['features'], c['lr'], c['eps_decay_steps'], c['gamma'])")
+    for s in 0 1 2 3 4; do
+        ($PY -m src.sarsa.main train --features $f --lr $lr --eps_decay_steps $eps --gamma $g --seed $s > logs/sarsa_seed$s.log 2>&1
+         name=$($PY -c "from src.sarsa.main import Config; print(Config(features='$f', lr=$lr, eps_decay_steps=$eps, gamma=$g, seed=$s).name)")
+         for ckpt in final best; do $PY -m src.sarsa.main test checkpoints/sarsa/${name}_$ckpt.npz; done
+         $PY -m src.sarsa.main test checkpoints/sarsa/${name}_final.npz --sticky 0) >> logs/sarsa_test.log 2>&1 &
+    done
+    wait
+fi
+
+if [ "$MODE" = py ]; then
+    $PY "$@"
 fi

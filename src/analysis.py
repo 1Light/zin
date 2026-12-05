@@ -10,13 +10,20 @@ import numpy as np
 ACTIONS = ["NOOP", "FIRE", "UP", "RIGHT", "LEFT", "RIGHTFIRE", "LEFTFIRE"]
 RANDOM, HUMAN = 222.4, 1496.0
 OUT = Path("results/q_learning")
-COLORS = {"random": "#9aa0a6", "linear": "#e8a33d", "dqn": "#3b6fd8", "ddqn": "#2a9d6f", "ppo": "#b0479b", "notarget": "#d1495b", "lifeloss": "#7a5195", "ram": "#e07b39"}
+COLORS = {"random": "#9aa0a6", "sarsa": "#e8a33d", "dqn": "#3b6fd8", "ddqn": "#2a9d6f", "ppo": "#b0479b", "notarget": "#d1495b", "lifeloss": "#7a5195", "ram": "#e07b39"}
 
 
 def bootstrap_ci(values, n=10_000, seed=0):
     rng = np.random.default_rng(seed)
     values = np.asarray(values, dtype=float)
     means = rng.choice(values, (n, len(values))).mean(axis=1)
+    return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
+def hierarchical_ci(runs, n=10_000, seed=0):
+    rng = np.random.default_rng(seed)
+    runs = [np.asarray(r, dtype=float) for r in runs]
+    means = [np.mean([rng.choice(runs[i], len(runs[i])).mean() for i in rng.integers(len(runs), size=len(runs))]) for _ in range(n)]
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 
@@ -29,14 +36,14 @@ def iqm(values):
 def summarize(run_scores: dict[str, list[float]]) -> dict:
     seed_means = [float(np.mean(s)) for s in run_scores.values()]
     pooled = [x for s in run_scores.values() for x in s]
-    lo, hi = bootstrap_ci(seed_means if len(seed_means) > 1 else pooled)
+    lo, hi = hierarchical_ci(list(run_scores.values())) if len(seed_means) > 1 else bootstrap_ci(pooled)
     mean = float(np.mean(seed_means))
     return {
         "mean": mean,
         "ci95": [lo, hi],
         "iqm": iqm(pooled),
         "median": float(np.median(pooled)),
-        "std_across_seeds": float(np.std(seed_means)),
+        "std_across_seeds": float(np.std(seed_means, ddof=1)) if len(seed_means) > 1 else 0.0,
         "human_normalized": (mean - RANDOM) / (HUMAN - RANDOM),
         "seed_means": dict(zip(run_scores, seed_means)),
         "episodes": len(pooled),
@@ -71,6 +78,11 @@ def curves(runs: dict) -> tuple[np.ndarray, np.ndarray]:
     steps = np.array([v[0] for v in validation[0]])
     values = np.array([[v[1] for v in val[: len(steps)]] for val in validation])
     return steps, values
+
+
+def auc(runs: dict) -> np.ndarray:
+    steps, values = curves(runs)
+    return np.trapezoid(values, steps, axis=1) / (steps[-1] - steps[0])
 
 
 def plot_curves(groups: dict, path: Path):
@@ -183,7 +195,7 @@ def select(root: str, out: str):
 def random_baseline():
     import random
 
-    from src.linear.main import TEST_SEEDS, Config, make_env
+    from src.sarsa.main import TEST_SEEDS, Config, make_env
 
     scores = []
     for seed in TEST_SEEDS:
@@ -230,7 +242,7 @@ def runs_csv(path: Path):
     import csv
 
     rows = []
-    for d in sorted(list(Path("results/linear").rglob("*_seed*")) + list(Path("results/dqn").rglob("*_seed*"))):
+    for d in sorted(list(Path("results/sarsa").rglob("*_seed*")) + list(Path("results/dqn").rglob("*_seed*"))):
         if not (d / "train.json").exists():
             continue
         cfg = json.loads((d / "config.json").read_text())
@@ -241,7 +253,7 @@ def runs_csv(path: Path):
             "group": str(d.parent),
             "run": d.name,
             "seed": cfg["seed"],
-            "commit": cfg.get("commit", "pre-dadf1fe (uncommitted, same algorithm)"),
+            "commit": cfg.get("commit", "trained before the first commit (same algorithm)"),
             "total_steps": cfg["total_steps"],
             "config": json.dumps({k: v for k, v in cfg.items() if k not in ("seed", "commit", "out", "env_id")}),
             "val_last": val[-1] if val else "",
@@ -277,10 +289,10 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     if not (OUT / "random_test.json").exists():
         random_baseline()
-    linear_best = json.loads(Path("results/linear/best_config.json").read_text())
+    sarsa_best = json.loads(Path("results/sarsa/best_config.json").read_text())
     tuned = "_tuned" if Path("results/dqn/dqn_tuned_seed0").exists() else ""
     groups = {
-        "linear": load_runs(Path("results/linear"), linear_best["prefix"]),
+        "sarsa": load_runs(Path("results/sarsa"), sarsa_best["prefix"]),
         "dqn": load_runs(Path("results/dqn"), f"dqn{tuned}"),
         "ddqn": load_runs(Path("results/dqn"), f"ddqn{tuned}"),
     }
@@ -295,35 +307,35 @@ def main():
     table = {"random": summarize({"random": random_scores})}
     for name, runs in groups.items():
         table[name] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in runs.items()})
-        table[name]["auc"] = float(curves(runs)[1].mean())
+        table[name]["auc"] = float(auc(runs).mean())
         table[name]["train_minutes"] = float(np.mean([r["train"]["minutes"] for r in runs.values()]))
         table[name].update(episode_stats(runs))
         table[f"{name} best-ckpt"] = summarize({k: [e["score"] for e in r["best"]["episodes"]] for k, r in runs.items()})
         table[f"{name} sticky=0"] = summarize({k: [e["score"] for e in r["final_sticky0.0"]["episodes"]] for k, r in runs.items()})
     table["ppo (best-ckpt, greedy)"] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in ppo.items()})
-    table["ppo (best-ckpt, greedy)"]["auc"] = float(curves(ppo)[1].mean())
+    table["ppo (best-ckpt, greedy)"]["auc"] = float(auc(ppo).mean())
 
     comparisons = {
         "ddqn - dqn (final)": paired_diff(seed_scores(groups["dqn"]), seed_scores(groups["ddqn"])),
         "ddqn - dqn (best-ckpt)": paired_diff(seed_scores(groups["dqn"], "best"), seed_scores(groups["ddqn"], "best")),
         "ddqn - dqn (validation AUC)": paired_diff(
-            {k.rsplit("_", 1)[1]: v for k, v in zip(groups["dqn"], curves(groups["dqn"])[1].mean(axis=1))},
-            {k.rsplit("_", 1)[1]: v for k, v in zip(groups["ddqn"], curves(groups["ddqn"])[1].mean(axis=1))},
+            {k.rsplit("_", 1)[1]: v for k, v in zip(groups["dqn"], auc(groups["dqn"]))},
+            {k.rsplit("_", 1)[1]: v for k, v in zip(groups["ddqn"], auc(groups["ddqn"]))},
         ),
     }
-    for name in ["linear", "dqn", "ddqn"]:
+    for name in ["sarsa", "dqn", "ddqn"]:
         sticky = {k.rsplit("_", 1)[1]: float(np.mean([e["score"] for e in r["final_sticky0.0"]["episodes"]])) for k, r in groups[name].items()}
         comparisons[f"{name}: sticky 0 - sticky 0.25"] = paired_diff(seed_scores(groups[name]), sticky)
     for name, runs in ablations.items():
         table[f"dqn ablation: {name}"] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in runs.items()})
-        table[f"dqn ablation: {name}"]["auc"] = float(curves(runs)[1].mean())
+        table[f"dqn ablation: {name}"]["auc"] = float(auc(runs).mean())
         table[f"dqn ablation: {name}"].update(episode_stats(runs))
         comparisons[f"ablation {name} - dqn"] = paired_diff(seed_scores(groups["dqn"]), seed_scores(runs))
 
     (OUT / "summary.json").write_text(json.dumps({"table": table, "comparisons": comparisons}, indent=2))
     runs_csv(OUT / "runs.csv")
-    plot_curves({"linear": groups["linear"], "dqn": groups["dqn"], "ddqn": groups["ddqn"], "ppo": ppo}, OUT / "learning_curves.png")
-    plot_scores({k: table[k] for k in ["random", "linear", "dqn", "ddqn", "ppo (best-ckpt, greedy)"]}, OUT / "test_scores.png")
+    plot_curves({"sarsa": groups["sarsa"], "dqn": groups["dqn"], "ddqn": groups["ddqn"], "ppo": ppo}, OUT / "learning_curves.png")
+    plot_scores({k: table[k] for k in ["random", "sarsa", "dqn", "ddqn", "ppo (best-ckpt, greedy)"]}, OUT / "test_scores.png")
     plot_overestimation({"dqn": groups["dqn"], "ddqn": groups["ddqn"]}, OUT / "overestimation.png")
     plot_actions(groups, OUT / "action_distribution.png")
     plot_errors({"dqn": groups["dqn"], "ddqn": groups["ddqn"]}, OUT / "error_analysis.png")

@@ -10,6 +10,8 @@ import ale_py
 import gymnasium as gym
 import numpy as np
 
+from src.dqn.main import heat, save_video
+
 ACTIONS = ["NOOP", "FIRE", "UP", "RIGHT", "LEFT", "RIGHTFIRE", "LEFTFIRE"]
 VALIDATION_SEEDS = range(1000, 1010)
 TEST_SEEDS = range(9000, 9030)
@@ -29,11 +31,11 @@ class Config:
     eval_every: int = 100_000
     eval_epsilon: float = 0.01
     sticky: float = 0.25
-    out: str = "results/linear"
+    out: str = "results/sarsa"
 
     @property
     def name(self) -> str:
-        return f"linear_{self.features}_lr{self.lr:g}_seed{self.seed}"
+        return f"sarsa_{self.features}_lr{self.lr:g}_eps{self.eps_decay_steps}_g{self.gamma:g}_seed{self.seed}"
 
 
 def make_env(env_id: str, render_mode: str | None = None, sticky: float = 0.25):
@@ -65,8 +67,8 @@ class LinearQ:
     def __call__(self, x: np.ndarray) -> np.ndarray:
         return self.w @ x
 
-    def update(self, x, action, reward, next_x, done, gamma, lr) -> float:
-        target = reward + gamma * (1 - done) * self(next_x).max()
+    def update(self, x, action, reward, next_x, next_action, done, gamma, lr) -> float:
+        target = reward + gamma * (1 - done) * self(next_x)[next_action]
         delta = target - self(x)[action]
         self.w[action] += lr * delta * x / (x @ x)
         return delta
@@ -91,7 +93,7 @@ def play(q: LinearQ, cfg: Config, seed: int, epsilon: float, sticky: float, fram
     env = make_env(cfg.env_id, render_mode="rgb_array" if frames is not None else None, sticky=sticky)
     ram, info = env.reset(seed=seed)
     rng, prev = random.Random(seed), ram.astype(np.float32)
-    lives, score, done, t, actions, life_lost, q_max = info["lives"], 0.0, False, 0, [], [], []
+    lives, score, done, t, actions, life_lost, q_max, heats = info["lives"], 0.0, False, 0, [], [], [], []
     while not done:
         x = featurize(ram, prev, cfg.features)
         action = select_action(q, x, epsilon, rng)
@@ -101,6 +103,7 @@ def play(q: LinearQ, cfg: Config, seed: int, epsilon: float, sticky: float, fram
         if frames is not None:
             frames.append(env.render())
         actions.append(action)
+        heats.append(heat(env))
         if info["lives"] < lives:
             life_lost.append(t)
         lives, score, done, t = info["lives"], score + reward, terminated or truncated, t + 1
@@ -114,6 +117,10 @@ def play(q: LinearQ, cfg: Config, seed: int, epsilon: float, sticky: float, fram
         "truncated": bool(truncated),
         "action_counts": np.bincount(actions, minlength=len(ACTIONS)).tolist(),
         "life_lost_steps": life_lost,
+        "life_lost_causes": [
+            "overheat" if max(heats[max(prev + 1, t - 40) : t + 1]) >= 60 else "enemy"
+            for prev, t in zip([-1] + life_lost, life_lost)
+        ],
         "q_max_mean": float(np.mean(q_max)),
     }
 
@@ -135,7 +142,7 @@ def load(path: str) -> tuple[LinearQ, Config]:
 def train(cfg: Config) -> LinearQ:
     random.seed(cfg.seed)
     np.random.seed(cfg.seed)
-    out, ckpt_dir = Path(cfg.out) / cfg.name, Path("checkpoints") / "linear"
+    out, ckpt_dir = Path(cfg.out) / cfg.name, Path("checkpoints") / "sarsa"
     out.mkdir(parents=True, exist_ok=True)
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     (out / "config.json").write_text(json.dumps({**asdict(cfg), "commit": git_commit()}, indent=2))
@@ -146,15 +153,16 @@ def train(cfg: Config) -> LinearQ:
     prev = ram.astype(np.float32)
     x = featurize(ram, prev, cfg.features)
     q = LinearQ(len(x), env.action_space.n)
+    action = select_action(q, x, epsilon_at(0, cfg))
     episode_return, deltas, best, start = 0.0, [], -np.inf, time.time()
     log = {"episodes": [], "train": [], "validation": []}
     for step in range(1, cfg.total_steps + 1):
-        action = select_action(q, x, epsilon_at(step, cfg))
         prev = ram.astype(np.float32)
         ram, reward, terminated, truncated, _ = env.step(action)
         next_x = featurize(ram, prev, cfg.features)
-        deltas.append(q.update(x, action, np.sign(reward), next_x, terminated, cfg.gamma, cfg.lr))
-        x = next_x
+        next_action = select_action(q, next_x, epsilon_at(step, cfg))
+        deltas.append(q.update(x, action, np.sign(reward), next_x, next_action, terminated, cfg.gamma, cfg.lr))
+        x, action = next_x, next_action
         episode_return += reward
         if terminated or truncated:
             log["episodes"].append([step, episode_return])
@@ -162,6 +170,7 @@ def train(cfg: Config) -> LinearQ:
             ram, _ = env.reset()
             prev = ram.astype(np.float32)
             x = featurize(ram, prev, cfg.features)
+            action = select_action(q, x, epsilon_at(step, cfg))
 
         if step % 10_000 == 0:
             recent = np.mean([r for _, r in log["episodes"][-10:]] or [0.0])
@@ -217,12 +226,11 @@ def watch(args):
     frames = []
     episode = play(q, cfg, args.seed, cfg.eval_epsilon, cfg.sticky, frames)
     print(
-        f"score {episode['score']:.0f}  length {episode['length']}  lives lost at {episode['life_lost_steps']}  "
+        f"score {episode['score']:.0f}  length {episode['length']}  "
+        f"lives lost at {list(zip(episode['life_lost_steps'], episode['life_lost_causes']))}  "
         f"actions {dict(zip(ACTIONS, episode['action_counts']))}"
     )
     if args.video:
-        from src.dqn.main import save_video
-
         save_video(frames, args.video, args.start, args.end)
         print("saved", args.video)
 
