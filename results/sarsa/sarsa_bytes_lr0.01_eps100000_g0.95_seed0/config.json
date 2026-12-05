@@ -1,0 +1,16 @@
+{
+  "env_id": "ALE/Assault-v5",
+  "seed": 0,
+  "total_steps": 2000000,
+  "features": "bytes",
+  "gamma": 0.95,
+  "lr": 0.01,
+  "eps_start": 1.0,
+  "eps_end": 0.01,
+  "eps_decay_steps": 100000,
+  "eval_every": 100000,
+  "eval_epsilon": 0.01,
+  "sticky": 0.25,
+  "out": "results/sarsa",
+  "commit": "7e9a467-dirty"
+}
