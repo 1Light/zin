@@ -70,6 +70,7 @@ sbatch -J q_notarget scripts/q_learning/run.sbatch dqn "0 1 2" --tag notarget --
 sbatch -J q_lifeloss scripts/q_learning/run.sbatch dqn "0 1 2" --tag lifeloss --life_loss_terminal
 sbatch -J q_ram      scripts/q_learning/run.sbatch dqn "0 1 2" --tag ram --ram
 python -m src.analysis                                                           # summary.json, runs.csv, figures
+python -m src.report_figures                                                     # report figures (PDF + PNG) in results/q_learning/report_figures
 ```
 
 Tuning selected the default `Config` (lr 1e-4, ε decay 250k, target period 10k, replay 100k), so the main runs use no
