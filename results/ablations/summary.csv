@@ -1,0 +1,17 @@
+ablation,variant,seed,run_dir,test_final,test_best,test_final_sticky0,train_minutes,train_every,target_update_every,learning_starts,eps_start,eps_end,eps_decay_steps,eps_fixed,warmup_episodes,total_steps,lr,buffer_size
+imran_original,formal,0,results/dqn/dqn_seed0,914.97,1010.3,869.23,153.7,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+imran_original,formal,1,results/dqn/dqn_seed1,872.0,796.0,832.23,153.4,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+imran_original,formal,2,results/dqn/dqn_seed2,1079.63,1079.63,1081.73,153.7,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+imran_original,formal,3,results/dqn/dqn_seed3,859.97,1088.27,901.17,153.4,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+imran_original,formal,4,results/dqn/dqn_seed4,910.57,910.57,990.2,153.8,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+imran_original,lifeloss,0,results/dqn/dqn_lifeloss_seed0,1518.27,1518.27,1520.9,223.6,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+imran_original,lifeloss,1,results/dqn/dqn_lifeloss_seed1,1544.9,2146.1,1463.5,222.3,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+imran_original,lifeloss,2,results/dqn/dqn_lifeloss_seed2,1100.37,1940.47,969.87,224.0,4,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+our_exploration,formal,0,results/ablations/our_exploration/dqn_seed0,743.8,875.63,715.87,60.0,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+our_exploration,formal,1,results/ablations/our_exploration/dqn_seed1,836.37,983.3,826.13,59.9,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+our_exploration,formal,2,results/ablations/our_exploration/dqn_seed2,821.0,816.9,818.77,58.4,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+our_exploration,formal,3,results/ablations/our_exploration/dqn_seed3,735.87,1116.03,774.17,60.0,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+our_exploration,formal,4,results/ablations/our_exploration/dqn_seed4,1129.63,1129.63,1183.43,58.9,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+our_exploration,lifeloss,0,results/ablations/our_exploration/dqn_lifeloss_seed0,1818.27,1836.8,1942.57,61.6,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+our_exploration,lifeloss,1,results/ablations/our_exploration/dqn_lifeloss_seed1,1488.43,2143.67,1675.47,57.5,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+our_exploration,lifeloss,2,results/ablations/our_exploration/dqn_lifeloss_seed2,1903.73,1903.73,2033.87,61.9,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
