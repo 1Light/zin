@@ -33,6 +33,8 @@ class Config:
     eps_start: float = 1.0
     eps_end: float = 0.01
     eps_decay_steps: int = 250_000
+    eps_fixed: float = -1.0  # >= 0: constant exploration rate, the eps_* schedule is ignored
+    warmup_episodes: int = 0  # > 0: play this many episodes first to fill the buffer (not counted in total_steps)
     double: bool = False
     life_loss_terminal: bool = False
     ram: bool = False
@@ -163,6 +165,8 @@ def git_commit() -> str:
 
 
 def epsilon_at(step: int, cfg: Config) -> float:
+    if cfg.eps_fixed >= 0:
+        return cfg.eps_fixed
     fraction = min(1.0, step / cfg.eps_decay_steps)
     eps = cfg.eps_start + fraction * (cfg.eps_end - cfg.eps_start)
     return eps
@@ -295,6 +299,19 @@ def train(cfg: Config) -> QNetwork:
 
     obs, info = env.reset(seed=cfg.seed)
     lives = info["lives"]
+    # warm-up: whole episodes with the untrained network and the step-0 exploration rate, no updates
+    for _ in range(cfg.warmup_episodes):
+        done = False
+        while not done:
+            action = select_action(q_net, obs, epsilon_at(0, cfg), n_actions)
+            next_obs, reward, terminated, truncated, info = env.step(action)
+            life_lost = cfg.life_loss_terminal and info["lives"] < lives
+            buffer.add(obs, action, np.sign(reward), next_obs, terminated or life_lost)
+            obs, lives, done = next_obs, info["lives"], terminated or truncated
+        obs, info = env.reset()
+        lives = info["lives"]
+    if cfg.warmup_episodes:
+        print(f"{cfg.name} warm-up: {cfg.warmup_episodes} episodes, {len(buffer)} transitions in the buffer", flush=True)
     episode_return, loss, q_mean, best, start = 0.0, 0.0, 0.0, -np.inf, time.time()
     log = {"episodes": [], "train": [], "validation": []}
     for step in range(1, cfg.total_steps + 1):
