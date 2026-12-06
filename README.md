@@ -1,3 +1,5 @@
+See report at [AI2210_proj_RL_in_assault_game_Group_ZIN.pdf](https://github.com/1Light/zin/blob/main/AI2210_proj_RL_in_assault_game_Group_ZIN.pdf).
+
 # Deep RL on Atari Assault
 
 Linear SARSA on RAM, DQN / Double DQN on pixels and PPO on pixels, trained from scratch on `ALE/Assault-v5`
