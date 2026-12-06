@@ -1,0 +1,75 @@
+{
+  "prefix": "sarsa_bytes_lr0.01_eps100000_g0.95",
+  "config": {
+    "env_id": "ALE/Assault-v5",
+    "total_steps": 500000,
+    "features": "bytes",
+    "gamma": 0.95,
+    "lr": 0.01,
+    "eps_start": 1.0,
+    "eps_end": 0.01,
+    "eps_decay_steps": 100000,
+    "eval_every": 100000,
+    "eval_epsilon": 0.01,
+    "sticky": 0.25,
+    "out": "results/sarsa/tuning"
+  },
+  "tuning": {
+    "sarsa_bytes_lr0.01_eps100000_g0.95": {
+      "score": 412.3,
+      "seeds": [
+        398.3,
+        426.3
+      ]
+    },
+    "sarsa_deltas_lr0.01_eps250000_g0.95": {
+      "score": 403.20000000000005,
+      "seeds": [
+        388.5,
+        417.90000000000003
+      ]
+    },
+    "sarsa_bits_lr0.01_eps100000_g0.99": {
+      "score": 397.6,
+      "seeds": [
+        391.29999999999995,
+        403.90000000000003
+      ]
+    },
+    "sarsa_deltas_lr0.1_eps100000_g0.99": {
+      "score": 396.9000000000001,
+      "seeds": [
+        392.70000000000005,
+        401.1000000000001
+      ]
+    },
+    "sarsa_bits_lr0.1_eps250000_g0.95": {
+      "score": 299.6,
+      "seeds": [
+        275.8,
+        323.40000000000003
+      ]
+    },
+    "sarsa_bytes_lr0.1_eps100000_g0.95": {
+      "score": 292.95000000000005,
+      "seeds": [
+        307.3,
+        278.6
+      ]
+    },
+    "sarsa_bytes_lr0.1_eps250000_g0.99": {
+      "score": 282.8,
+      "seeds": [
+        273.0,
+        292.6
+      ]
+    },
+    "sarsa_bytes_lr0.01_eps250000_g0.99": {
+      "score": 243.25,
+      "seeds": [
+        270.90000000000003,
+        215.6
+      ]
+    }
+  }
+}
