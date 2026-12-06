@@ -1,0 +1,16 @@
+{
+  "seed": 1,
+  "max_train_budget": 250000,
+  "max_steps_episode": 27000,
+  "capacity": 100000,
+  "batch_size": 128,
+  "learning_rate": 0.00025,
+  "gemma": 0.99,
+  "C": 2000,
+  "terminal_on_life_loss": false,
+  "frame_stack": 4,
+  "obs_type": "pixels",
+  "reward_clipping": false,
+  "reward_scale": 0.01,
+  "dueling": false
+}

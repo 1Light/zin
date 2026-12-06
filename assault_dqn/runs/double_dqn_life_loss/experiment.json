@@ -1,0 +1,37 @@
+{
+  "terminal_on_life_loss": true,
+  "frame_stack": 4,
+  "obs_type": "pixels",
+  "reward_clipping": true,
+  "reward_scale": 0.01,
+  "dueling": false,
+  "double": true,
+  "search_space": {
+    "batch_size": [
+      128,
+      32
+    ],
+    "learning_rate": [
+      0.0001,
+      0.00025
+    ]
+  },
+  "tuning_budget": 250000,
+  "final_budget": 1000000,
+  "training_seeds": [
+    0,
+    5
+  ],
+  "tuning_seeds": [
+    0,
+    2
+  ],
+  "validation_seeds": [
+    1000,
+    1010
+  ],
+  "test_seeds": [
+    9000,
+    9030
+  ]
+}

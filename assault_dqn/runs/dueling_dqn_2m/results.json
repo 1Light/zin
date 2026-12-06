@@ -1,0 +1,28 @@
+{
+  "terminal_on_life_loss": false,
+  "frame_stack": 4,
+  "obs_type": "pixels",
+  "reward_clipping": true,
+  "reward_scale": 0.01,
+  "dueling": true,
+  "double": false,
+  "tuning_scores": {
+    "batch_size=128_learning_rate=0.0001": 484.05,
+    "batch_size=128_learning_rate=0.00025": 492.45,
+    "batch_size=32_learning_rate=0.0001": 627.75,
+    "batch_size=32_learning_rate=0.00025": 460.95000000000005
+  },
+  "best_config": {
+    "batch_size": 32,
+    "learning_rate": 0.0001
+  },
+  "test_scores": [
+    562.7333333333333,
+    576.5666666666667,
+    536.5333333333333,
+    547.3666666666667,
+    624.3333333333334
+  ],
+  "test_mean": 569.5066666666668,
+  "note": "test scores from 5 parallel jobs, one per final seed (dqn_helper/par_eval.py), same protocol as orchestrate --only report"
+}

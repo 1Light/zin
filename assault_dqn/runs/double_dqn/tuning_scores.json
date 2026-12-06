@@ -1,0 +1,12 @@
+{
+  "tuning_scores": {
+    "batch_size=128_learning_rate=0.0001": 446.25,
+    "batch_size=128_learning_rate=0.00025": 364.35,
+    "batch_size=32_learning_rate=0.0001": 576.45,
+    "batch_size=32_learning_rate=0.00025": 463.05
+  },
+  "best_config": {
+    "batch_size": 32,
+    "learning_rate": 0.0001
+  }
+}

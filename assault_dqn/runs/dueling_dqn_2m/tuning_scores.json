@@ -1,0 +1,13 @@
+{
+  "tuning_scores": {
+    "batch_size=128_learning_rate=0.0001": 484.05,
+    "batch_size=128_learning_rate=0.00025": 492.45,
+    "batch_size=32_learning_rate=0.0001": 627.75,
+    "batch_size=32_learning_rate=0.00025": 460.95000000000005
+  },
+  "best_config": {
+    "batch_size": 32,
+    "learning_rate": 0.0001
+  },
+  "copied_from": "runs/dueling_dqn (250k-step tuning runs); no new tuning for the 2M runs"
+}
