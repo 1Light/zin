@@ -295,6 +295,7 @@ def main():
         "sarsa": load_runs(Path("results/sarsa"), sarsa_best["prefix"]),
         "dqn": load_runs(Path("results/dqn"), f"dqn{tuned}"),
         "ddqn": load_runs(Path("results/dqn"), f"ddqn{tuned}"),
+        "lifeloss": load_runs(Path("results/dqn"), "dqn_lifeloss"),
     }
     ablations = {
         name: load_runs(Path("results/dqn"), f"dqn_{name}")
@@ -315,15 +316,15 @@ def main():
     table["ppo (best-ckpt, greedy)"] = summarize({k: [e["score"] for e in r["final"]["episodes"]] for k, r in ppo.items()})
     table["ppo (best-ckpt, greedy)"]["auc"] = float(auc(ppo).mean())
 
-    comparisons = {
-        "ddqn - dqn (final)": paired_diff(seed_scores(groups["dqn"]), seed_scores(groups["ddqn"])),
-        "ddqn - dqn (best-ckpt)": paired_diff(seed_scores(groups["dqn"], "best"), seed_scores(groups["ddqn"], "best")),
-        "ddqn - dqn (validation AUC)": paired_diff(
+    comparisons = {}
+    for name in ["ddqn", "lifeloss"]:
+        comparisons[f"{name} - dqn (final)"] = paired_diff(seed_scores(groups["dqn"]), seed_scores(groups[name]))
+        comparisons[f"{name} - dqn (best-ckpt)"] = paired_diff(seed_scores(groups["dqn"], "best"), seed_scores(groups[name], "best"))
+        comparisons[f"{name} - dqn (validation AUC)"] = paired_diff(
             {k.rsplit("_", 1)[1]: v for k, v in zip(groups["dqn"], auc(groups["dqn"]))},
-            {k.rsplit("_", 1)[1]: v for k, v in zip(groups["ddqn"], auc(groups["ddqn"]))},
-        ),
-    }
-    for name in ["sarsa", "dqn", "ddqn"]:
+            {k.rsplit("_", 1)[1]: v for k, v in zip(groups[name], auc(groups[name]))},
+        )
+    for name in groups:
         sticky = {k.rsplit("_", 1)[1]: float(np.mean([e["score"] for e in r["final_sticky0.0"]["episodes"]])) for k, r in groups[name].items()}
         comparisons[f"{name}: sticky 0 - sticky 0.25"] = paired_diff(seed_scores(groups[name]), sticky)
     for name, runs in ablations.items():
@@ -334,11 +335,11 @@ def main():
 
     (OUT / "summary.json").write_text(json.dumps({"table": table, "comparisons": comparisons}, indent=2))
     runs_csv(OUT / "runs.csv")
-    plot_curves({"sarsa": groups["sarsa"], "dqn": groups["dqn"], "ddqn": groups["ddqn"], "ppo": ppo}, OUT / "learning_curves.png")
-    plot_scores({k: table[k] for k in ["random", "sarsa", "dqn", "ddqn", "ppo (best-ckpt, greedy)"]}, OUT / "test_scores.png")
+    plot_curves({**groups, "ppo": ppo}, OUT / "learning_curves.png")
+    plot_scores({k: table[k] for k in ["random", "sarsa", "dqn", "ddqn", "lifeloss", "ppo (best-ckpt, greedy)"]}, OUT / "test_scores.png")
     plot_overestimation({"dqn": groups["dqn"], "ddqn": groups["ddqn"]}, OUT / "overestimation.png")
     plot_actions(groups, OUT / "action_distribution.png")
-    plot_errors({"dqn": groups["dqn"], "ddqn": groups["ddqn"]}, OUT / "error_analysis.png")
+    plot_errors({"dqn": groups["dqn"], "ddqn": groups["ddqn"], "lifeloss": groups["lifeloss"]}, OUT / "error_analysis.png")
     plot_waves(groups, OUT / "score_by_wave.png")
     if ablations:
         plot_curves({"dqn": groups["dqn"], **{f"dqn {k}": v for k, v in ablations.items()}}, OUT / "ablation_curves.png")

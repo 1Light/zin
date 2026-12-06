@@ -12,6 +12,7 @@ from src.analysis import ACTIONS, curves, load_runs, ppo_runs
 OUT = Path("results/q_learning/report_figures")
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
 STANDARD = "#222222"
+SHORT = {"DQN, life loss as terminal": "Life-loss\nDQN"}
 STYLE = {
     "SARSA": ("#8e44ad", ":"),
     "DQN": (SERIES[0], "-"),
@@ -54,7 +55,7 @@ def episodes(runs):
 
 
 def main_comparison(groups):
-    fig, (ax_c, ax_t) = plt.subplots(1, 2, figsize=(5.5, 2.3), gridspec_kw={"width_ratios": [1.5, 1]})
+    fig, (ax_c, ax_t) = plt.subplots(1, 2, figsize=(5.5, 2.3), gridspec_kw={"width_ratios": [1.3, 1]})
     for i, (name, runs) in enumerate(groups.items()):
         color, ls = STYLE[name]
         steps, y = curves(runs)
@@ -68,11 +69,11 @@ def main_comparison(groups):
     ax_c.set_ylabel("Validation score")
     ax_c.set_title("Learning curves (mean ± std, 5 seeds)", fontsize=8)
     ax_c.legend(fontsize=6.5, loc="upper left")
-    ax_t.set_xticks(range(len(groups)), [n.replace(" DQN", "\nDQN") for n in groups])
+    ax_t.set_xticks(range(len(groups)), [SHORT.get(n, n).replace(" DQN", "\nDQN") for n in groups])
     ax_t.set_ylabel("Test score")
     ax_t.set_title("Test score per training seed", fontsize=8)
     ax_t.grid(axis="x", visible=False)
-    ax_t.tick_params(axis="x", labelsize=7)
+    ax_t.tick_params(axis="x", labelsize=6.5)
     save(fig, "value_main_comparison")
 
 
@@ -177,13 +178,13 @@ if __name__ == "__main__":
     sarsa = load_runs(Path("results/sarsa"), json.loads(Path("results/sarsa/best_config.json").read_text())["prefix"])
     dqn, ddqn = load_runs(Path("results/dqn"), "dqn"), load_runs(Path("results/dqn"), "ddqn")
     lifeloss = load_runs(Path("results/dqn"), "dqn_lifeloss")
-    main_comparison({"SARSA": sarsa, "DQN": dqn, "Double DQN": ddqn, "PPO": ppo_runs()})
+    main_comparison({"SARSA": sarsa, "DQN": dqn, "Double DQN": ddqn, "DQN, life loss as terminal": lifeloss, "PPO": ppo_runs()})
     ablations(seeds(dqn, 3), {
         "no target network": load_runs(Path("results/dqn"), "dqn_notarget"),
         "no pixels (RAM input)": load_runs(Path("results/dqn"), "dqn_ram"),
-        "life loss as terminal": lifeloss,
+        "life loss as terminal": seeds(lifeloss, 3),
     })
     overestimation({"DQN": dqn, "Double DQN": ddqn})
     error_analysis({"SARSA": sarsa, "DQN": dqn, "Double DQN": ddqn, "DQN, life loss as terminal": lifeloss})
-    death_anticipation({"DQN": seeds(dqn, 3), "DQN, life loss as terminal": lifeloss})
+    death_anticipation({"DQN": dqn, "DQN, life loss as terminal": lifeloss})
     actions({"SARSA": sarsa, "DQN": dqn, "Double DQN": ddqn, "DQN, life loss as terminal": lifeloss})

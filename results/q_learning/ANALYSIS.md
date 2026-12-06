@@ -79,7 +79,9 @@ the feature set.
 | 1e-4 | 250k | 2k | 50k | 652.5 | 653.7 | 651.3 |
 | 2.5e-4 | 100k | 2k | 50k | 608.6 | 620.5 | 596.6 |
 
-The Nature-DQN defaults won on both seeds. Main effects (mean validation of the four configs at each level):
+The configuration with the smaller learning rate, longer exploration, slower target updates and larger buffer won on both
+seeds (the levels closest to the Nature-DQN settings of Mnih et al. 2015, which use RMSProp 2.5e-4, a 1M buffer, target
+updates every 10k parameter updates and ε → 0.1 over 1M frames). Main effects (mean validation of the four configs at each level):
 replay 100k vs 50k +57, lr 1e-4 vs 2.5e-4 +52, target period 10k vs 2k +39, ε decay 250k vs 100k +25 –
 DQN is sensitive to the target period, as the proposal expected, but replay size and learning rate matter at least as much.
 The final 5-seed runs use this configuration (they were already trained with it, so no retraining was needed).
@@ -92,12 +94,16 @@ The final 5-seed runs use this configuration (they were already trained with it,
 | M1 SARSA (final) | 417.9 [388, 447] | 418.3 | 420 | 33.0 | 0.15 | 394.0 | 12 min (CPU) |
 | M2 DQN (final) | **927.4** [865, 1013] | 889.5 | 881 | 88.4 | 0.55 | 774.0 | 154 min |
 | Double DQN (final) | 887.6 [828, 943] | 863.7 | 865 | 63.1 | 0.52 | 772.0 | 171 min |
+| DQN, life loss as terminal (final)² | **1346.5** [1190, 1502] | 1307.4 | 1290 | 185.3 | 0.88 | 1015.9 | 224 min |
 | M1 SARSA (best val. ckpt) | 430.9 [410, 453] | 422.8 | 420 | 20.1 | 0.16 | – | – |
 | M2 DQN (best val. ckpt) | 977.0 [870, 1078] | 918.5 | 912 | 123.7 | 0.59 | – | – |
 | Double DQN (best val. ckpt) | 976.4 [891, 1058] | 920.0 | 891 | 96.6 | 0.59 | – | – |
+| DQN, life loss as terminal (best val. ckpt)² | 1713.4 [1438, 1990] | 1638.9 | 1626 | 339.3 | 1.17 | – | – |
 | M3 PPO (best val. ckpt, greedy)¹ | 1397.7 [1162, 1627] | 1256.2 | 1190 | 280.3 | 0.92 | 917.2 | – |
 
 ¹ From `results/ppo/testing/ppo_test_results.json`; see Section 8 for the differences in its evaluation.
+² Uses the game's life counter during learning (Section 5); seeds 0–2 were first trained as an ablation, seeds 3–4 added
+afterwards with the same code and settings.
 DQN/DDQN train time is wall-clock on one shared A100 (5 runs per GPU). The random policy is one set of 30 episodes, so its
 CI is over episodes.
 
@@ -113,10 +119,13 @@ CI is over episodes.
 | DDQN − DQN, final | −39.9 | [−144, 47] | −126, +52, −213, +46, +41 |
 | DDQN − DQN, best ckpt | −0.6 | [−108, 107] | −173, +128, −11, −92, +145 |
 | DDQN − DQN, validation AUC | −2.0 | [−25, 21] | −40, −21, −3, +33, +22 |
+| life-loss DQN − DQN, final | **+419.1** | [210, 601] | +603, +673, +21, +414, +385 |
+| life-loss DQN − DQN, best ckpt | +736.5 | [425, 1084] | +508, +1350, +861, +198, +765 |
+| life-loss DQN − DQN, validation AUC | +241.9 | [189, 292] | +211, +280, +323, +245, +151 |
 
 Findings:
 
-1. **Ranking: PPO > DQN ≈ Double DQN ≫ SARSA > random.** DQN reaches 0.55 human-normalized at 4% of the Nature-DQN budget
+1. **Ranking: PPO ≈ life-loss DQN > DQN ≈ Double DQN ≫ SARSA > random.** DQN reaches 0.55 human-normalized at 4% of the Nature-DQN budget
    (Mnih et al. report 3,359 after 50M steps). SARSA is 180 points above random and very consistent across seeds
    (std 33), but its curve is flat from the first validation point on: it finds one simple policy within 100k steps
    and never improves on it (Section 6.1).
@@ -126,20 +135,26 @@ Findings:
 4. **Checkpoint selection on validation adds ~10–90 points**, but the gain is noisy (10 validation episodes per
    checkpoint), so the primary metric stays the final agent, as defined in the proposal.
 5. **Against the proposal's expectations:** PPO was expected to be less sample-efficient than DQN (no replay), but at
-   2M steps it is better on both the final score and the area under the validation curve (917 vs 774). This gap
-   disappears when DQN treats a life loss as terminal (Section 5), a setting the proposal excludes for every agent.
+   2M steps it is better than game-over-only DQN on both the final score and the area under the validation curve
+   (917 vs 774). With life loss as terminal, DQN closes the gap (1,346.5 final, AUC 1,016).
+6. **Life loss as terminal is the best value-based agent.** The proposal lists the episode boundary as a design choice
+   evaluated on validation; on validation it beats game-over-only DQN on all five seeds (+242 AUC), and on test by
+   +419 (every seed positive). It is reported as its own agent next to the game-over-only DQN, which remains the
+   baseline that does not use the game's life counter (Section 5).
 
 ## 5. Ablations (DQN, 3 seeds × 2M steps, one factor at a time)
 
 Each ablation changes one setting of the tuned DQN and is trained on seeds 0–2 with everything else fixed. The
 reference is the main DQN on the same seeds (final 955.5, best ckpt 962.0, validation AUC 784.2). Differences are paired by
 seed. With 3 seeds the bootstrap CI only has 3 points to resample, so the per-seed values matter more than the interval.
+Life loss as terminal was later extended to five seeds (it is also reported as its own agent in Section 4); its row uses
+all five seeds and is compared with DQN on the same five.
 
 | ablation | final mean [95% CI] | best ckpt | val. AUC | Δ final vs DQN (per seed 0,1,2) | Δ AUC vs DQN (per seed) | overheat deaths | episode length |
 |---|---:|---:|---:|---|---|---:|---:|
 | DQN (reference, seeds 0–2) | 955.5 | 962.0 | 784.2 | – | – | 83% | 935 |
 | no target network (`--target_update_every 1`) | 189.9 [5, 348] | 255.7 | 108.9 | **−765.6** (−911, −658, −728) | −675 (−794, −542, −689) | 76% | 561 |
-| life loss = terminal (`--life_loss_terminal`) | **1387.8** [1118, 1595] | **1868.3** | **1055.3** | **+432.3** (+603, +673, +21) | +271 (+211, +280, +323) | 82% | 1498 |
+| life loss = terminal (`--life_loss_terminal`), 5 seeds | **1346.5** [1190, 1502] | **1713.4** | **1015.9** | **+419.1** (+603, +673, +21, +414, +385) | +242 (+211, +280, +323, +245, +151) | 83% | 1456 |
 | RAM input, MLP (`--ram`) | 375.6 [315, 452] | 403.6 | 339.1 | **−579.9** (−459, −551, −730) | −445 (−440, −447, −448) | 74% | 834 |
 
 ![ablation curves](ablation_curves.png)
@@ -152,16 +167,20 @@ seed. With 3 seeds the bootstrap CI only has 3 points to resample, so the per-se
    Seed 1 also diverges (Q ≈ 10¹⁵) but keeps a mixed policy (score 214). Seed 2 spikes to 3·10¹⁰ at 280k steps and
    recovers to Q ≈ 10, but its validation curve swings between 0 and 330 for the whole run. All three seeds are worse
    than DQN on every metric. This is the largest effect in the project.
-2. **Treating a life loss as terminal helps a lot here: +432 on the final agent, +271 on the AUC, and better on every seed
-   for the AUC.** Final scores: 1518, 1545, 1100. Best checkpoints: 1518, 2146, 1941. The curves split from DQN after
-   ~0.6M steps and keep rising while DQN flattens. The effect is not "fewer overheats": the share of overheat deaths
-   is unchanged (82% vs 83%). Instead the agent survives longer per life (episodes 1,498 vs 935 steps; mean wave
-   5.2 vs 4.4). A zero bootstrap at life loss gives a direct, dense penalty for dying, which game-over-only
-   termination spreads over ~4 lives and discounts away. This is the standard DQN trick (Mnih et al. 2015). The proposal
-   (and Machado et al. 2018) deliberately excludes it because it uses game-specific information, so **the main results keep
-   game-over-only termination**. With it, DQN's score (1,388 final, 1,868 best) matches or exceeds PPO's (1,398 best ckpt),
-   and PPO also runs without life-loss termination (`terminal_on_life_loss=False` in `src/common/environment.py`).
-   So the PPO > DQN ranking in Section 4 depends on this design choice.
+2. **Treating a life loss as terminal helps a lot: +419 on the final agent and +242 on the AUC, better on every one of
+   five seeds for both.** Final scores: 1518, 1545, 1100, 1274, 1295. Best checkpoints: 1518, 2146, 1941, 1286, 1676. The
+   curves split from DQN after ~0.6M steps and keep rising while DQN flattens (validation at 0.5/1/1.5/2M: 708, 1053,
+   1246, 1316 vs 765, 798, 806, 990). The effect is not "fewer overheats": the share of overheat deaths is about the same
+   (83% vs 86%). Instead the agent survives longer per life (median first life 448 vs 210 steps; episodes 1,456 vs 914;
+   mean wave 5.2 vs 4.3) and uses fewer side shots (7.7% vs 15.8%). A zero bootstrap at life loss gives a direct,
+   dense penalty for dying, which game-over-only termination spreads over ~4 lives and discounts away: its predicted Q
+   falls by 40% in the last ~30 steps before a non-final death, against 7% for DQN.
+   This is the standard DQN trick (Mnih et al. 2015). Machado et al. (2018) recommend against it because it uses
+   game-specific information; our proposal instead lists the episode boundary as a design choice to be evaluated on
+   validation (and its ablation table reads "life-loss terminal on → off"). We therefore report it as its own agent
+   next to game-over-only DQN. With it, DQN's score (1,346.5 final, 1,713.4 best) is level with or above PPO's
+   (1,397.7 best ckpt), and PPO runs without life-loss termination (`terminal_on_life_loss=False` in
+   `src/common/environment.py`), so the PPO > DQN ranking depends on this choice.
 3. **Pixels beat RAM for the deep agent: −580.** The same DQN with an MLP (one hidden layer of 512) on the 128 RAM bytes
    (×4 stacked) is stuck around 300–450 from the first 100k steps (curve is flat). The RAM holds all the game state, so this
    is not missing information. More likely the raw bytes (positions, counters, flags packed into the same integers) are
@@ -180,6 +199,7 @@ Sticky-action ablation (no retraining; final agents evaluated with `repeat_actio
 | SARSA | 417.9 | 428.3 | +10.4 [−2, 23] |
 | DQN | 927.4 | 934.9 | +7.5 [−34, 49] |
 | Double DQN | 887.6 | 899.6 | +12.0 [−55, 79] |
+| DQN, life loss as terminal | 1346.5 | 1287.9 | −58.6 [−135, 18] |
 
 Removing sticky actions changes nothing within noise: the policies do not exploit determinism, and they do not
 depend on the extra stochasticity either.
@@ -243,9 +263,10 @@ The rule was checked on recorded frames: overheats show the bar filling red, the
 | SARSA | 600 | **489 (82%)** | 111 |
 | DQN | 600 | **518 (86%)** | 82 |
 | Double DQN | 600 | **498 (83%)** | 102 |
+| DQN, life loss as terminal | 600 | **499 (83%)** | 101 |
 
-Share of overheating by life: SARSA 87% / 85% / 81% / 74%, DQN 97% / 93% / 80% / 75%, DDQN 95% / 91% / 81% / 65% for
-lives 1–4. The first life is lost after a median of ~150 steps for SARSA and ~210 for DQN, almost always to overheating.
+Share of overheating by life: SARSA 87% / 85% / 81% / 74%, DQN 97% / 93% / 80% / 75%, DDQN 95% / 91% / 81% / 65%, life-loss DQN
+87% / 83% / 78% / 84% for lives 1–4. The first life is lost after a median of ~150 steps for SARSA and ~210 for DQN, almost always to overheating.
 
 ![error analysis](error_analysis.png)
 
@@ -306,6 +327,11 @@ Across training seeds the final DQN agents span 860–1080 (std 88), Double DQN 
 * **M1 is SARSA, not Q-learning.** The proposal's model table lists M1 as "linear Q-learning, ε-greedy". The team
   replaced it with linear SARSA (on-policy) for the report; everything else in the M1 protocol (RAM features, the four
   tuned hyperparameters, tuning budget, 5 seeds, test protocol) follows the proposal.
+* **Episode boundary.** An earlier version of this report said the proposal excludes life loss as terminal; it does
+  not. The proposal lists it as a design choice evaluated on validation. Life-loss DQN was first run as an ablation
+  (seeds 0–2), and its test scores were seen before it was extended to five seeds and reported as its own agent.
+  Its selection rests on validation alone (higher on every seed), but this order of events should be stated.
+  Seeds 3–4 ran two per GPU, so their wall-clock time (82 min) is not comparable with the other runs.
 * **PPO is not evaluated exactly like M1/M2.** The PPO numbers come from the best-validation checkpoint with greedy
   (argmax) actions, while the proposal specifies sampling from π; and the shared PPO environment
   (`src/common/environment.py`) uses ALE frame skipping without the max over the last two frames and without no-op
