@@ -19,7 +19,7 @@ and its final checkpoint without sticky actions.
 |---|---|---|
 | Imran original | `results/dqn/dqn_seed*`, `dqn_lifeloss_seed*` | baseline: eps 1.0 -> 0.01 over 250k env steps, learning starts at 50k env steps, one update every 4 env steps |
 | our exploration | `our_exploration/` | exploration and warm-up protocol of our own DQN: eps fixed at 0.2, 100 warm-up episodes (46k-100k transitions, not counted in the 2M steps), `learning_starts 0`. Flags: `--eps_fixed 0.2 --warmup_episodes 100 --learning_starts 0` |
-| train_every 1 | `train_every1/` (added when the runs finish) | one gradient update per env step instead of every 4: `--train_every 1`. Schedules counted in env steps stay the same (learning start 50k, eps decay 250k, target sync every 10k env steps), so the update-to-data ratio is x4 **and** the target period in updates grows from 2.5k to 10k |
+| train_every 1 | `train_every1/` | one gradient update per env step instead of every 4: `--train_every 1`. Schedules counted in env steps stay the same (learning start 50k, eps decay 250k, target sync every 10k env steps), so the update-to-data ratio is x4 **and** the target period in updates grows from 2.5k to 10k |
 
 ## Results (test mean over 30 episodes, averaged over seeds)
 
@@ -29,6 +29,8 @@ and its final checkpoint without sticky actions.
 | Imran original | life loss | 3 | 1387.8 | 1868.3 | 1318.1 |
 | our exploration | formal | 5 | 853.3 | 984.3 | 863.7 |
 | our exploration | life loss | 3 | 1736.8 | 1961.4 | 1884.0 |
+| train_every 1 | formal | 5 | 717.0 | 694.1 | 702.4 |
+| train_every 1 | life loss | 3 | 1062.8 | 1166.1 | 1016.6 |
 
 Per-run numbers and settings: `summary.csv` (rebuild with `python scripts/ablations/summarize.py`).
 
@@ -48,6 +50,9 @@ Per-run numbers and settings: `summary.csv` (rebuild with `python scripts/ablati
   `dqn_oureps_seedN` / `dqn_lifeloss_oureps_seedN`, and `dqn_oureps_b_seed4` for formal seed 4. The first
   seed-4 run landed on a slow node and was cancelled. The rerun has the same seed and settings, and only its
   tag differs.
+- In `train_every1/` the run names are `dqn_te1_seedN` / `dqn_lifeloss_te1_seedN`. Life-loss seed 0 was
+  trained twice with the same seed, settings and commit: the first job was restarted by the scheduler on a
+  slow node, so the results here come from the second copy, which finished first.
 - `config.json` of `our_exploration/dqn_seed0` and `dqn_seed1` has an empty `commit` (git failed once when two
   jobs started at the same moment). Both ran commit `29fdb3a` (now `ba087d1`), like the other runs.
 - Checkpoints (`checkpoints/dqn/*.pt`) and text logs are not in the repository.

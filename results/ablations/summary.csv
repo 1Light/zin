@@ -15,3 +15,11 @@ our_exploration,formal,4,results/ablations/our_exploration/dqn_seed4,1129.63,112
 our_exploration,lifeloss,0,results/ablations/our_exploration/dqn_lifeloss_seed0,1818.27,1836.8,1942.57,61.6,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
 our_exploration,lifeloss,1,results/ablations/our_exploration/dqn_lifeloss_seed1,1488.43,2143.67,1675.47,57.5,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
 our_exploration,lifeloss,2,results/ablations/our_exploration/dqn_lifeloss_seed2,1903.73,1903.73,2033.87,61.9,4,10000,0,1.0,0.01,250000,0.2,100,2000000,0.0001,100000
+train_every1,formal,0,results/ablations/train_every1/dqn_seed0,699.73,661.73,708.43,119.1,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+train_every1,formal,1,results/ablations/train_every1/dqn_seed1,731.47,694.5,726.43,118.4,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+train_every1,formal,2,results/ablations/train_every1/dqn_seed2,736.23,682.6,694.03,119.6,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+train_every1,formal,3,results/ablations/train_every1/dqn_seed3,702.07,741.43,701.43,124.1,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+train_every1,formal,4,results/ablations/train_every1/dqn_seed4,715.27,690.33,681.77,128.8,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+train_every1,lifeloss,0,results/ablations/train_every1/dqn_lifeloss_seed0,970.5,1057.03,977.7,131.4,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+train_every1,lifeloss,1,results/ablations/train_every1/dqn_lifeloss_seed1,1099.8,1159.93,1061.7,118.8,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
+train_every1,lifeloss,2,results/ablations/train_every1/dqn_lifeloss_seed2,1118.17,1281.47,1010.3,120.2,1,10000,50000,1.0,0.01,250000,-1.0,0,2000000,0.0001,100000
