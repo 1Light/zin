@@ -4,7 +4,6 @@
 !/requirements.txt
 !/docs/
 !/dqn/
-!/scripts/
 
 # Python bytecode
 __pycache__/
@@ -17,4 +16,3 @@ __pycache__/
 !/runs/**/
 !/runs/**/*.json
 !/runs/**/*.csv
-/runs/.claims/

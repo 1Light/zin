@@ -151,13 +151,9 @@ def training(
             if trained_steps % C == 0:
                 target_net.load_state_dict(qnet.state_dict())
 
-            # checkpoint: save only the network weights. Write to a temp file and rename, so a
-            # job killed mid-save never leaves a truncated file (orchestrate --resume treats the
-            # last checkpoint of a run as "this run is finished")
+            # checkpoint: save only the network weights
             if trained_steps % checkpoint_every == 0:
-                tmp = run_dir / f"qnet_step{trained_steps}.pt.tmp"
-                torch.save(qnet.state_dict(), tmp)
-                tmp.replace(run_dir / f"qnet_step{trained_steps}.pt")
+                torch.save(qnet.state_dict(), run_dir / f"qnet_step{trained_steps}.pt")
 
             s, j = s_next, j + 1
 

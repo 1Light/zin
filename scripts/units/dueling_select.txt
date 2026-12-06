@@ -1,4 +1,0 @@
-dueling_dqn select - --dueling
-dueling_dqn_life_loss select - --dueling --terminal-on-life-loss
-dueling_dqn_frame_stack1 select - --dueling --frame-stack 1
-dueling_dqn_ram select - --dueling --obs-type ram
