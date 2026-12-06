@@ -140,25 +140,6 @@ Gameplay action sequences are collected using greedy action selection from the b
 
 Training examples are constructed using sliding windows of 32 consecutive actions, with the following action as the target. Windows never cross episode boundaries.
 
-### Model and training configuration
-
-| Parameter | Value |
-|---|---:|
-| Number of actions | 7 |
-| Sequence length | 32 |
-| Embedding dimension | 16 |
-| GRU hidden size | 128 |
-| GRU layers | 1 |
-| Batch size | 256 |
-| Learning rate | 0.001 |
-| Maximum epochs | 20 |
-| Early stopping patience | 5 |
-| Training seed | 42 |
-| Optimizer | Adam |
-| Loss | Cross-entropy |
-
-The best checkpoint is selected based on validation accuracy.
-
 ### Evaluation
 
 The GRU is compared against a most-frequent-action baseline, which always predicts the most common target action in the training dataset.
