@@ -82,8 +82,92 @@ The `sbatch` script expects a packed environment at `$VENV_TAR` (default `~/zin-
 
 ## PPO
 
-_To be filled in by the PPO owner (`scripts/ppo/`, `src/ppo/`, `results/ppo/`)._
+Code: `src/ppo/` (actor-critic model, rollout collection, GAE, PPO loss, network updates, training and evaluation).
+Experiment scripts: `scripts/ppo/`. Results: `results/ppo/`.
 
-## GRU sequence generation
+### Hyperparameter tuning
 
-_To be filled in by the GRU owner (`scripts/gru/`, `src/gru/`, `results/gru/`)._
+Eight configurations are evaluated using two training seeds (42 and 43), with 500k agent steps per run.
+
+| Hyperparameter | Search space | Selected |
+|---|---|---|
+| Learning rate | 0.0001, 0.00025 | 0.00025 |
+| Clip range | 0.1, 0.2 | 0.2 |
+| Entropy coefficient | 0.01, 0.02 | 0.02 |
+
+The remaining settings are fixed: discount factor 0.99, GAE lambda 0.95, rollout length 2048, minibatch size 256, 4 epochs per rollout, value coefficient 0.5 and gradient-norm clipping 0.5.
+
+### Training and evaluation
+
+Five independent agents are trained from scratch using seeds 100–104 for 2M agent steps each. Validation is performed every 100k steps using seeds 1000–1009.
+
+The best checkpoint of each agent is selected by mean validation score and evaluated greedily on 30 held-out test seeds (9000–9029).
+
+### Ablation studies
+
+| Experiment | Frame stack | Reward clipping |
+|---|---|---|
+| Baseline | 4 | Enabled |
+| No frame stacking | 1 | Enabled |
+| No reward clipping | 4 | Disabled |
+
+Each ablation uses the baseline hyperparameters, the same five training seeds and the same 2M-step training budget.
+
+### Results and checkpoints
+
+- `results/ppo/validation/`: tuning results, selected hyperparameters and validation histories.
+- `results/ppo/testing/`: held-out test results.
+- `results/ppo/figures/`: learning curves and test score plots.
+- `results/ppo/ablations/`: ablation results and comparative analysis.
+- `results/ppo/error_analysis/`: error analysis results and figures.
+
+## GRU sequence modeling
+
+Code: `src/gru/` (action sequence dataset and GRU model).
+Experiment scripts: `scripts/gru/`. Results: `results/gru/`.
+
+The GRU learns to predict the next action of a trained PPO agent given its previous 32 actions.
+
+### Data generation
+
+Gameplay action sequences are collected using greedy action selection from the best validation checkpoint of PPO training seed 104 (`checkpoints/ppo/final/best_seed_104.pt`).
+
+| Split | Environment seeds | Episodes |
+|---|---|---:|
+| Training | 2000–2199 | 200 |
+| Validation | 3000–3049 | 50 |
+| Testing | 4000–4049 | 50 |
+
+Training examples are constructed using sliding windows of 32 consecutive actions, with the following action as the target. Windows never cross episode boundaries.
+
+### Model and training configuration
+
+| Parameter | Value |
+|---|---:|
+| Number of actions | 7 |
+| Sequence length | 32 |
+| Embedding dimension | 16 |
+| GRU hidden size | 128 |
+| GRU layers | 1 |
+| Batch size | 256 |
+| Learning rate | 0.001 |
+| Maximum epochs | 20 |
+| Early stopping patience | 5 |
+| Training seed | 42 |
+| Optimizer | Adam |
+| Loss | Cross-entropy |
+
+The best checkpoint is selected based on validation accuracy.
+
+### Evaluation
+
+The GRU is compared against a most-frequent-action baseline, which always predicts the most common target action in the training dataset.
+
+Evaluation on held-out test episodes includes accuracy, macro-F1, per-action F1 and confusion matrices.
+
+### Results and checkpoints
+
+- `results/gru/data/`: training, validation and test action sequences.
+- `results/gru/training/`: training history and validation metrics.
+- `results/gru/testing/`: test metrics, baseline comparison and confusion matrix.
+- `checkpoints/gru/`: best and latest model checkpoints.
